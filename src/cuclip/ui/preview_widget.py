@@ -5,8 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QColor, QDragEnterEvent, QDropEvent, QFont, QFontMetricsF, QImage, QPainter, QPen, QPixmap
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QColor, QDragEnterEvent, QDropEvent, QFont, QFontMetricsF, QImage, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer, QVideoFrame, QVideoSink
 from PySide6.QtWidgets import (
     QComboBox,
@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from cuclip.brand import LOGO_COPPER, UI_ACCENT, ensure_overlay_icons
+from cuclip.brand import DARK_TEXT, LIGHT_TEXT, LOGO_COPPER, UI_ACCENT, ensure_overlay_icons
 from cuclip.config import get_icons_dir
 from cuclip.project.models import Cue, Project, StylePreset, VoiceClip
 from cuclip.project.storage import ProjectStorage
@@ -30,6 +30,7 @@ from cuclip.timeline.layout import (
     compute_zoom_pop_at,
 )
 from cuclip.transcription.alignment import tokenize_words, wrap_cue_lines
+from cuclip.ui.icons import svg_icon
 
 VIDEO_EXTENSIONS = {".mp4", ".mkv", ".mov", ".avi", ".webm", ".m4v", ".ts"}
 
@@ -139,6 +140,10 @@ class VideoCanvas(QWidget):
 
         w = self.width()
         h = self.height()
+        # Soft organic rounded canvas container matching CuClip citrus logo feel
+        clip_path = QPainterPath()
+        clip_path.addRoundedRect(QRectF(0, 0, w, h), 14, 14)
+        painter.setClipPath(clip_path)
         painter.fillRect(0, 0, w, h, QColor("#0F1114"))
 
         if self._project is None or not self._project.sourceMedia:
@@ -220,24 +225,25 @@ class VideoCanvas(QWidget):
         painter.drawRect(target_rect)
 
     def _paint_empty_state(self, painter: QPainter, w: int, h: int) -> None:
-        box = QRectF(w * 0.15, h * 0.22, w * 0.70, h * 0.56)
+        box = QRectF(w * 0.14, h * 0.20, w * 0.72, h * 0.60)
         pen = QPen(QColor(LOGO_COPPER), 2, Qt.PenStyle.DashLine)
         painter.setPen(pen)
-        painter.drawRoundedRect(box, 12, 12)
+        painter.setBrush(QColor(255, 255, 255, 6))
+        painter.drawRoundedRect(box, 18, 18)
 
-        f1 = QFont("Segoe UI", 14, QFont.Weight.Bold)
+        f1 = QFont("Nirmala UI", 14, QFont.Weight.Bold)
         painter.setFont(f1)
         painter.setPen(QColor("#F5F3EF"))
         painter.drawText(
-            QRectF(box.left(), box.top() + box.height() * 0.28, box.width(), 34),
+            QRectF(box.left(), box.top() + box.height() * 0.28, box.width(), 36),
             Qt.AlignmentFlag.AlignCenter,
             "Drop a gameplay video here or click Import Video",
         )
-        f2 = QFont("Segoe UI", 10)
+        f2 = QFont("Nirmala UI", 10)
         painter.setFont(f2)
         painter.setPen(QColor("#A7ADB7"))
         painter.drawText(
-            QRectF(box.left(), box.top() + box.height() * 0.52, box.width(), 28),
+            QRectF(box.left(), box.top() + box.height() * 0.54, box.width(), 28),
             Qt.AlignmentFlag.AlignCenter,
             "Supports MP4, MKV, MOV, AVI • 100% Local Offline Editing",
         )
@@ -419,25 +425,35 @@ class PreviewWidget(QWidget):
 
         # Transport + Aspect Ratio / Crop + Volume
         ctrl = QHBoxLayout()
+        ctrl.setSpacing(8)
         self.btn_back = QPushButton("-2s")
-        self.btn_back.setFixedWidth(44)
+        self.btn_back.setObjectName("CompactButton")
+        self.btn_back.setMinimumWidth(64)
+        self.btn_back.setIconSize(QSize(14, 14))
+        self.btn_back.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_back.clicked.connect(lambda: self.seek_ms(self.current_position_ms() - 2000))
         ctrl.addWidget(self.btn_back)
 
         self.btn_play = QPushButton("Play")
         self.btn_play.setObjectName("PrimaryButton")
-        self.btn_play.setMinimumWidth(78)
+        self.btn_play.setMinimumWidth(96)
+        self.btn_play.setIconSize(QSize(15, 15))
+        self.btn_play.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_play.clicked.connect(self.toggle_play_pause)
         ctrl.addWidget(self.btn_play)
 
         self.btn_fwd = QPushButton("+2s")
-        self.btn_fwd.setFixedWidth(44)
+        self.btn_fwd.setObjectName("CompactButton")
+        self.btn_fwd.setMinimumWidth(64)
+        self.btn_fwd.setIconSize(QSize(14, 14))
+        self.btn_fwd.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_fwd.clicked.connect(lambda: self.seek_ms(self.current_position_ms() + 2000))
         ctrl.addWidget(self.btn_fwd)
 
-        ctrl.addSpacing(10)
+        ctrl.addSpacing(8)
         ctrl.addWidget(QLabel("Canvas:"))
         self.aspect_combo = QComboBox()
+        self.aspect_combo.setMinimumWidth(116)
         self.aspect_combo.addItem("Source Ratio", "source")
         self.aspect_combo.addItem("9:16 Reel", "9:16")
         self.aspect_combo.currentIndexChanged.connect(self._on_aspect_changed)
@@ -454,15 +470,24 @@ class PreviewWidget(QWidget):
         self._update_crop_visibility(False)
 
         ctrl.addStretch()
-        ctrl.addWidget(QLabel("Vol:"))
+        self.vol_icon_lbl = QLabel()
+        ctrl.addWidget(self.vol_icon_lbl)
         self.vol_slider = QSlider(Qt.Orientation.Horizontal)
         self.vol_slider.setRange(0, 100)
         self.vol_slider.setValue(int(self._master_volume * 100))
-        self.vol_slider.setFixedWidth(86)
+        self.vol_slider.setFixedWidth(92)
         self.vol_slider.valueChanged.connect(self._on_volume_changed)
         ctrl.addWidget(self.vol_slider)
 
         layout.addLayout(ctrl)
+
+    def apply_theme_icons(self, is_dark: bool) -> None:
+        fg = DARK_TEXT if is_dark else LIGHT_TEXT
+        self.btn_back.setIcon(svg_icon("rewind", fg, 14))
+        self.btn_fwd.setIcon(svg_icon("forward", fg, 14))
+        playing = self._player.playbackState() == QMediaPlayer.PlaybackState.PlayingState
+        self.btn_play.setIcon(svg_icon("pause" if playing else "play", "#FFFFFF", 15))
+        self.vol_icon_lbl.setPixmap(svg_icon("volume", fg, 16).pixmap(16, 16))
 
     def _update_crop_visibility(self, visible: bool) -> None:
         self.crop_lbl.setVisible(visible)
@@ -588,6 +613,7 @@ class PreviewWidget(QWidget):
     def _on_playback_state(self, state: QMediaPlayer.PlaybackState) -> None:
         playing = state == QMediaPlayer.PlaybackState.PlayingState
         self.btn_play.setText("Pause" if playing else "Play")
+        self.btn_play.setIcon(svg_icon("pause" if playing else "play", "#FFFFFF", 15))
         if not playing:
             self._sync_timer.stop()
             for vp, _ao in self._voice_players.values():

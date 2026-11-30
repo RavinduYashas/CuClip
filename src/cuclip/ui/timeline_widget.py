@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Dict, List, Optional
 
-from PySide6.QtCore import QRectF, Qt, Signal
+from PySide6.QtCore import QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QMouseEvent, QPainter, QPen
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget
 
@@ -25,6 +25,7 @@ from cuclip.brand import (
 )
 from cuclip.project.models import Project
 from cuclip.timeline.controller import move_voice_clip, resize_cue
+from cuclip.ui.icons import svg_icon
 
 
 class TimelineCanvas(QWidget):
@@ -176,13 +177,13 @@ class TimelineCanvas(QWidget):
             self._paint_effects_track(p, self._track_y(2), is_dark)
             self._paint_narration_track(p, self._track_y(3), is_dark)
 
-        # Shared playhead line spanning all tracks
+        # Shared playhead line spanning all tracks with soft rounded pill handle
         px = self._ms_to_x(self._playhead_ms)
-        p.setPen(QPen(QColor(UI_ACCENT), 2))
-        p.drawLine(int(px), 0, int(px), h)
+        p.setPen(QPen(QColor(UI_ACCENT), 2.2))
+        p.drawLine(int(px), 10, int(px), h)
         p.setBrush(QColor(UI_ACCENT))
         p.setPen(Qt.PenStyle.NoPen)
-        p.drawRect(QRectF(px - 5, 0, 10, 10))
+        p.drawRoundedRect(QRectF(px - 6, 1, 12, 12), 5, 5)
 
     def _paint_waveform_inside(self, p: QPainter, rect: QRectF, peaks: List[float], color: QColor) -> None:
         if not peaks or rect.width() < 4:
@@ -205,7 +206,7 @@ class TimelineCanvas(QWidget):
         rect = QRectF(x0, ty + 3, max(8.0, x1 - x0), self.TRACK_H - 6)
         p.setBrush(QColor("#2B3538"))
         p.setPen(QPen(QColor(WAVEFORM_TEAL), 1))
-        p.drawRoundedRect(rect, 4, 4)
+        p.drawRoundedRect(rect, 8, 8)
 
         peaks = self._waveforms.get("source")
         if peaks:
@@ -231,11 +232,13 @@ class TimelineCanvas(QWidget):
 
             p.setBrush(fill)
             p.setPen(QPen(QColor(LOGO_COPPER if selected else "#505662"), 1.2))
-            p.drawRoundedRect(rect, 4, 4)
+            p.drawRoundedRect(rect, 8, 8)
 
-            # Edge drag handles
-            p.fillRect(QRectF(rect.left(), rect.top() + 3, 4, rect.height() - 6), QColor("#FFFFFF" if selected else LOGO_COPPER))
-            p.fillRect(QRectF(rect.right() - 4, rect.top() + 3, 4, rect.height() - 6), QColor("#FFFFFF" if selected else LOGO_COPPER))
+            # Edge drag handles (soft rounded pills)
+            p.setBrush(QColor("#FFFFFF" if selected else LOGO_COPPER))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.drawRoundedRect(QRectF(rect.left() + 1, rect.top() + 4, 4, rect.height() - 8), 2, 2)
+            p.drawRoundedRect(QRectF(rect.right() - 5, rect.top() + 4, 4, rect.height() - 8), 2, 2)
 
             p.setPen(fg)
             p.drawText(rect.adjusted(6, 0, -6, 0), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, cue.text)
@@ -251,7 +254,7 @@ class TimelineCanvas(QWidget):
             base_col = QColor(UI_ACCENT if selected else ("#6B4C35" if fx.kind == "icon" else "#4C446B"))
             p.setBrush(base_col)
             p.setPen(QPen(QColor("#FFFFFF" if selected else "#8A6D55"), 1.2))
-            p.drawRoundedRect(rect, 4, 4)
+            p.drawRoundedRect(rect, 8, 8)
             p.setPen(QColor("#FFFFFF"))
             label = f"{fx.kind.upper()}: {fx.assetRef or fx.settings.get('label', '')}".strip(": ")
             p.drawText(rect.adjusted(6, 0, -4, 0), Qt.AlignmentFlag.AlignVCenter, label)
@@ -266,7 +269,7 @@ class TimelineCanvas(QWidget):
             selected = vc.id == self._selected_voice_id
             p.setBrush(QColor("#1F3834" if is_dark else "#D6ECE8"))
             p.setPen(QPen(QColor(UI_ACCENT if selected else WAVEFORM_TEAL), 2 if selected else 1.2))
-            p.drawRoundedRect(rect, 4, 4)
+            p.drawRoundedRect(rect, 8, 8)
 
             peaks = self._waveforms.get(vc.id)
             if peaks:
@@ -419,15 +422,21 @@ class TimelineWidget(QWidget):
         bar.addWidget(lbl)
         bar.addStretch()
 
-        btn_zout = QPushButton("Zoom -")
-        btn_zout.setFixedWidth(68)
-        btn_zout.clicked.connect(lambda: self.canvas.set_zoom(self.canvas.zoom_level() * 0.78))
-        bar.addWidget(btn_zout)
+        self.btn_zout = QPushButton("Zoom -")
+        self.btn_zout.setObjectName("CompactButton")
+        self.btn_zout.setMinimumWidth(86)
+        self.btn_zout.setIconSize(QSize(14, 14))
+        self.btn_zout.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_zout.clicked.connect(lambda: self.canvas.set_zoom(self.canvas.zoom_level() * 0.78))
+        bar.addWidget(self.btn_zout)
 
-        btn_zin = QPushButton("Zoom +")
-        btn_zin.setFixedWidth(68)
-        btn_zin.clicked.connect(lambda: self.canvas.set_zoom(self.canvas.zoom_level() * 1.28))
-        bar.addWidget(btn_zin)
+        self.btn_zin = QPushButton("Zoom +")
+        self.btn_zin.setObjectName("CompactButton")
+        self.btn_zin.setMinimumWidth(86)
+        self.btn_zin.setIconSize(QSize(14, 14))
+        self.btn_zin.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_zin.clicked.connect(lambda: self.canvas.set_zoom(self.canvas.zoom_level() * 1.28))
+        bar.addWidget(self.btn_zin)
         layout.addLayout(bar)
 
         self.scroll = QScrollArea()
@@ -442,3 +451,8 @@ class TimelineWidget(QWidget):
         self.canvas.timeline_edited.connect(self.timeline_edited.emit)
         self.scroll.setWidget(self.canvas)
         layout.addWidget(self.scroll, 1)
+
+    def apply_theme_icons(self, is_dark: bool) -> None:
+        fg = DARK_TEXT if is_dark else LIGHT_TEXT
+        self.btn_zout.setIcon(svg_icon("zoom_out", fg, 14))
+        self.btn_zin.setIcon(svg_icon("zoom_in", fg, 14))

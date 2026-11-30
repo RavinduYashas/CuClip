@@ -6,7 +6,7 @@ import tempfile
 from pathlib import Path
 from typing import Dict, Optional
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QAction, QIcon, QKeySequence, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
@@ -20,14 +20,14 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSplitter,
-    QStackedWidget,
     QStatusBar,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
 from cuclip import __app_name__, __version__
-from cuclip.brand import DARK_TEXT, LIGHT_TEXT, LOGO_COPPER, ensure_brand_assets
+from cuclip.brand import DARK_MUTED, DARK_TEXT, LIGHT_MUTED, LIGHT_TEXT, LOGO_COPPER, ensure_brand_assets
 from cuclip.config import get_app_root, get_brand_dir, get_models_dir
 from cuclip.media.probe import check_environment, probe_media
 from cuclip.project.models import Project
@@ -36,11 +36,13 @@ from cuclip.project.user_store import UserStore
 from cuclip.transcription.engine import TranscriptionEngine
 from cuclip.ui.dialogs import ExportDialog, SetupDialog
 from cuclip.ui.effects_panel import EffectsPanel
+from cuclip.ui.icons import stateful_rail_icon, svg_icon
 from cuclip.ui.preview_widget import PreviewWidget
 from cuclip.ui.themes import apply_theme
 from cuclip.ui.timeline_widget import TimelineWidget
 from cuclip.ui.transcript_panel import TranscriptPanel
 from cuclip.ui.voiceover_panel import VoiceoverPanel
+from cuclip.ui.widgets import SmoothStackedWidget
 from cuclip.ui.workers import TranscribeWorker, WaveformWorker
 
 
@@ -84,9 +86,9 @@ class MainWindow(QMainWindow):
         # --- Top Header Bar ---
         header = QFrame()
         header.setObjectName("HeaderBar")
-        header.setFixedHeight(54)
+        header.setFixedHeight(60)
         h_lay = QHBoxLayout(header)
-        h_lay.setContentsMargins(12, 6, 12, 6)
+        h_lay.setContentsMargins(16, 8, 16, 8)
         h_lay.setSpacing(10)
 
         # Approved CuClip lockup (theme-aware transparent dark/light PNGs, custom PNG, or fallback icon + text)
@@ -101,7 +103,7 @@ class MainWindow(QMainWindow):
         if self._has_image_lockup:
             self.logo_text_lbl.setVisible(False)
         else:
-            pm = QPixmap(str(self.brand_assets["icon_png"])).scaled(24, 24, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
+            pm = QPixmap(str(self.brand_assets["icon_png"])).scaled(26, 26, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
             self.logo_icon_lbl.setPixmap(pm)
             self.logo_text_lbl.setTextFormat(Qt.TextFormat.RichText)
         self.brand_container.addWidget(self.logo_icon_lbl)
@@ -114,59 +116,73 @@ class MainWindow(QMainWindow):
         h_lay.addWidget(self.project_name_lbl)
         h_lay.addStretch()
 
-        btn_import = QPushButton("Import Video")
-        btn_import.clicked.connect(self.open_video_dialog)
-        h_lay.addWidget(btn_import)
+        self.btn_import = QPushButton("Import Video")
+        self.btn_import.setIconSize(QSize(16, 16))
+        self.btn_import.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_import.clicked.connect(self.open_video_dialog)
+        h_lay.addWidget(self.btn_import)
 
-        btn_open_proj = QPushButton("Open Project")
-        btn_open_proj.clicked.connect(self.open_project_dialog)
-        h_lay.addWidget(btn_open_proj)
+        self.btn_open_proj = QPushButton("Open")
+        self.btn_open_proj.setIconSize(QSize(16, 16))
+        self.btn_open_proj.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_open_proj.clicked.connect(self.open_project_dialog)
+        h_lay.addWidget(self.btn_open_proj)
 
-        btn_save_proj = QPushButton("Save Project")
-        btn_save_proj.clicked.connect(self.save_project)
-        h_lay.addWidget(btn_save_proj)
+        self.btn_save_proj = QPushButton("Save")
+        self.btn_save_proj.setIconSize(QSize(16, 16))
+        self.btn_save_proj.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_save_proj.clicked.connect(self.save_project)
+        h_lay.addWidget(self.btn_save_proj)
 
         # Sun/Moon instant theme switch right beside Export (per PDF section 01)
         self.btn_theme = QPushButton()
         self.btn_theme.setObjectName("ThemeToggle")
+        self.btn_theme.setIconSize(QSize(16, 16))
+        self.btn_theme.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_theme.setToolTip("Switch Dark / Light editor theme (exported subtitle colors stay independent)")
         self.btn_theme.clicked.connect(self.toggle_theme)
         h_lay.addWidget(self.btn_theme)
 
         self.btn_export = QPushButton("Export MP4 / SRT")
         self.btn_export.setObjectName("PrimaryButton")
+        self.btn_export.setIconSize(QSize(16, 16))
+        self.btn_export.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_export.clicked.connect(self.open_export_dialog)
         h_lay.addWidget(self.btn_export)
 
         outer.addWidget(header)
 
-        # --- Workspace Body: Compact Left Rail + Center/Right/Bottom Splitters ---
+        # --- Workspace Body: Rounded Left Tool Rail + Rounded Preview/Right/Timeline Cards ---
         body = QHBoxLayout()
-        body.setContentsMargins(0, 0, 0, 0)
-        body.setSpacing(0)
+        body.setContentsMargins(10, 10, 10, 8)
+        body.setSpacing(10)
 
         rail = QFrame()
         rail.setObjectName("ToolRail")
-        rail.setFixedWidth(84)
+        rail.setFixedWidth(96)
         rail_lay = QVBoxLayout(rail)
-        rail_lay.setContentsMargins(6, 10, 6, 10)
-        rail_lay.setSpacing(6)
+        rail_lay.setContentsMargins(8, 10, 8, 10)
+        rail_lay.setSpacing(8)
 
         self.rail_group = QButtonGroup(self)
         self.rail_group.setExclusive(True)
 
-        rail_specs = [
-            ("Transcript", 0, 0),
-            ("Styles", 0, 1),
-            ("My Words", 0, 2),
-            ("Voiceover", 1, 0),
-            ("Effects", 2, 0),
+        self._rail_specs = [
+            ("Transcript", "transcript", 0, 0),
+            ("Styles", "styles", 0, 1),
+            ("My Words", "words", 0, 2),
+            ("Voiceover", "voiceover", 1, 0),
+            ("Effects", "effects", 2, 0),
         ]
-        self._rail_buttons = []
-        for idx, (label, stack_idx, sub_tab) in enumerate(rail_specs):
-            btn = QPushButton(label)
+        self._rail_buttons: list[QToolButton] = []
+        for idx, (label, _icon_name, stack_idx, sub_tab) in enumerate(self._rail_specs):
+            btn = QToolButton()
             btn.setObjectName("RailButton")
+            btn.setText(label)
+            btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
+            btn.setIconSize(QSize(20, 20))
             btn.setCheckable(True)
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
             btn.clicked.connect(lambda _checked, s=stack_idx, t=sub_tab: self._switch_right_panel(s, t))
             self.rail_group.addButton(btn, idx)
             rail_lay.addWidget(btn)
@@ -174,27 +190,42 @@ class MainWindow(QMainWindow):
         self._rail_buttons[0].setChecked(True)
 
         rail_lay.addStretch()
-        btn_setup = QPushButton("Setup /\nModel")
-        btn_setup.setObjectName("RailButton")
-        btn_setup.clicked.connect(self.open_setup_dialog)
-        rail_lay.addWidget(btn_setup)
+        self.btn_setup = QToolButton()
+        self.btn_setup.setObjectName("RailButton")
+        self.btn_setup.setText("Setup")
+        self.btn_setup.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
+        self.btn_setup.setIconSize(QSize(20, 20))
+        self.btn_setup.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_setup.clicked.connect(self.open_setup_dialog)
+        rail_lay.addWidget(self.btn_setup)
 
         body.addWidget(rail)
 
-        # Main vertical splitter: Top (Preview + Right Panel) / Bottom (Shared Timeline)
+        # Main vertical splitter: Top (Preview Card + Right Card) / Bottom (Shared Timeline Card)
         v_split = QSplitter(Qt.Orientation.Vertical)
+        v_split.setHandleWidth(8)
 
         # Horizontal splitter: Central Video Preview | Right Context Panel
         h_split = QSplitter(Qt.Orientation.Horizontal)
+        h_split.setHandleWidth(8)
 
+        preview_card = QFrame()
+        preview_card.setObjectName("WorkspaceCard")
+        pv_lay = QVBoxLayout(preview_card)
+        pv_lay.setContentsMargins(6, 6, 6, 6)
         self.preview = PreviewWidget(self)
         self.preview.file_dropped.connect(self.import_video)
         self.preview.position_changed.connect(self._on_playhead_changed)
         self.preview.canvas_changed.connect(self._on_project_modified)
-        h_split.addWidget(self.preview)
+        pv_lay.addWidget(self.preview)
+        h_split.addWidget(preview_card)
 
-        self.right_stack = QStackedWidget()
-        self.right_stack.setMinimumWidth(370)
+        right_card = QFrame()
+        right_card.setObjectName("WorkspaceCard")
+        rc_lay = QVBoxLayout(right_card)
+        rc_lay.setContentsMargins(6, 6, 6, 6)
+        self.right_stack = SmoothStackedWidget()
+        self.right_stack.setMinimumWidth(385)
 
         def _wrap_scroll(widget: QWidget) -> QScrollArea:
             sa = QScrollArea()
@@ -222,20 +253,26 @@ class MainWindow(QMainWindow):
         self.effects_panel.seek_requested.connect(self.preview.seek_ms)
         self.right_stack.addWidget(_wrap_scroll(self.effects_panel))
 
-        h_split.addWidget(self.right_stack)
+        rc_lay.addWidget(self.right_stack)
+        h_split.addWidget(right_card)
         h_split.setStretchFactor(0, 3)
         h_split.setStretchFactor(1, 2)
-        h_split.setSizes([780, 460])
+        h_split.setSizes([770, 470])
         v_split.addWidget(h_split)
 
+        timeline_card = QFrame()
+        timeline_card.setObjectName("WorkspaceCard")
+        tl_lay = QVBoxLayout(timeline_card)
+        tl_lay.setContentsMargins(6, 4, 6, 6)
         self.timeline = TimelineWidget(self)
-        self.timeline.setMinimumHeight(215)
+        self.timeline.setMinimumHeight(232)
         self.timeline.seek_requested.connect(self.preview.seek_ms)
         self.timeline.cue_selected.connect(self._on_timeline_cue_selected)
         self.timeline.voice_selected.connect(self._on_timeline_voice_selected)
         self.timeline.effect_selected.connect(self._on_timeline_effect_selected)
         self.timeline.timeline_edited.connect(self._on_timeline_edited)
-        v_split.addWidget(self.timeline)
+        tl_lay.addWidget(self.timeline)
+        v_split.addWidget(timeline_card)
         v_split.setStretchFactor(0, 3)
         v_split.setStretchFactor(1, 1)
         v_split.setSizes([540, 240])
@@ -269,7 +306,7 @@ class MainWindow(QMainWindow):
         self.preview.toggle_play_pause()
 
     def _switch_right_panel(self, stack_idx: int, sub_tab: int = 0) -> None:
-        self.right_stack.setCurrentIndex(stack_idx)
+        self.right_stack.setCurrentIndexSmooth(stack_idx)
         if stack_idx == 0:
             self.transcript_panel.tabs.setCurrentIndex(sub_tab)
 
@@ -280,7 +317,7 @@ class MainWindow(QMainWindow):
             img_path = self.brand_assets.get(key) or self.brand_assets.get("custom_lockup")
             if img_path and img_path.exists():
                 dpr = max(1.0, float(self.devicePixelRatioF()))
-                target_h = int(round(30 * dpr))
+                target_h = int(round(32 * dpr))
                 pm = QPixmap(str(img_path)).scaledToHeight(target_h, Qt.TransformationMode.SmoothTransformation)
                 pm.setDevicePixelRatio(dpr)
                 self.logo_icon_lbl.setPixmap(pm)
@@ -291,7 +328,26 @@ class MainWindow(QMainWindow):
                 f"<span style='color:{LOGO_COPPER};'>Cu</span>"
                 f"<span style='color:{clip_color};'>Clip</span></span>"
             )
-        self.btn_theme.setText("☀ Light" if is_dark else "🌙 Dark")
+
+        fg = DARK_TEXT if is_dark else LIGHT_TEXT
+        muted = DARK_MUTED if is_dark else LIGHT_MUTED
+
+        self.btn_import.setIcon(svg_icon("import_video", fg, 16))
+        self.btn_open_proj.setIcon(svg_icon("open_folder", fg, 16))
+        self.btn_save_proj.setIcon(svg_icon("save", fg, 16))
+        self.btn_export.setIcon(svg_icon("export", "#FFFFFF", 16))
+
+        self.btn_theme.setText("Light" if is_dark else "Dark")
+        self.btn_theme.setIcon(svg_icon("sun" if is_dark else "moon", fg, 16))
+
+        for btn, (_label, icon_name, _s, _t) in zip(self._rail_buttons, self._rail_specs):
+            btn.setIcon(stateful_rail_icon(icon_name, muted, "#FFFFFF", 20))
+        self.btn_setup.setIcon(svg_icon("setup", muted, 20))
+
+        self.preview.apply_theme_icons(is_dark)
+        self.timeline.apply_theme_icons(is_dark)
+        self.transcript_panel.apply_theme_icons(is_dark)
+        self.voiceover_panel.apply_theme_icons(is_dark)
 
     def _apply_current_theme(self) -> None:
         app = QApplication.instance()

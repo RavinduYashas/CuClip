@@ -31,10 +31,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from cuclip.brand import DARK_TEXT, LIGHT_TEXT
 from cuclip.media.probe import probe_media
 from cuclip.project.models import Cue, Project, VoiceClip, VoiceSettings, new_id
 from cuclip.project.storage import ProjectStorage
 from cuclip.timeline.controller import check_clip_placement, move_voice_clip, shift_overlapping_clips
+from cuclip.ui.icons import svg_icon
 from cuclip.ui.preview_widget import format_timecode
 from cuclip.ui.workers import BatchTtsWorker, TtsWorker
 from cuclip.voice.espeak_engine import PRESET_BY_NAME, VOICE_PRESETS, EspeakEngine
@@ -336,6 +338,17 @@ class VoiceoverPanel(QWidget):
                     default_idx = m.index
             self.mic_combo.setCurrentIndex(default_idx)
             self.rec_status_lbl.setText("Microphone ready.")
+
+    def apply_theme_icons(self, is_dark: bool) -> None:
+        fg = DARK_TEXT if is_dark else LIGHT_TEXT
+        self.btn_listen_tts.setIcon(svg_icon("listen", fg, 15))
+        self.btn_insert_tts.setIcon(svg_icon("plus", "#FFFFFF", 15))
+        self.btn_regen_clip.setIcon(svg_icon("refresh", fg, 14))
+        self.btn_del_clip.setIcon(svg_icon("trash", fg, 14))
+        self.btn_rec_start.setIcon(svg_icon("voiceover", "#FFFFFF", 15))
+        self.btn_rec_listen.setIcon(svg_icon("listen", fg, 14))
+        self.btn_imp_listen.setIcon(svg_icon("listen", fg, 14))
+        self.btn_imp_insert.setIcon(svg_icon("plus", "#FFFFFF", 15))
 
     def bind_project(self, project: Project, storage: ProjectStorage) -> None:
         self._project = project

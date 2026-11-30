@@ -15,6 +15,10 @@ if (-not (Test-Path ".venv\Scripts\pyinstaller.exe")) {
 
 Write-Host "Building CuClip Windows distribution..." -ForegroundColor Cyan
 .\.venv\Scripts\pyinstaller.exe --noconfirm --clean packaging\cuclip.spec
+if ($LASTEXITCODE -ne 0) {
+    Write-Error "PyInstaller failed (exit $LASTEXITCODE). If CuClip.exe is currently open, close it and retry."
+    exit $LASTEXITCODE
+}
 
 if (Test-Path "dist\CuClip\CuClip.exe") {
     Write-Host "Build succeeded: dist\CuClip\CuClip.exe" -ForegroundColor Green

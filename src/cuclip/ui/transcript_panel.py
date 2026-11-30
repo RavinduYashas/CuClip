@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from cuclip.brand import DARK_TEXT, LIGHT_TEXT
 from cuclip.project.models import Cue, Project, StylePreset, new_id
 from cuclip.project.user_store import UserStore
 from cuclip.timeline.controller import merge_cues, resize_cue, split_cue
@@ -37,6 +38,7 @@ from cuclip.transcription.alignment import (
     find_my_words_suggestions,
     realign_cue_proportional,
 )
+from cuclip.ui.icons import svg_icon
 from cuclip.ui.preview_widget import format_timecode
 
 
@@ -107,6 +109,8 @@ class TranscriptPanel(QWidget):
         # Selected Cue Inline Editor
         ed_box = QGroupBox("Edit Selected Cue")
         ed_lay = QVBoxLayout(ed_box)
+        ed_lay.setContentsMargins(8, 8, 8, 8)
+        ed_lay.setSpacing(6)
         self.cue_text_edit = QLineEdit()
         self.cue_text_edit.setFont(QFont("Nirmala UI", 11))
         self.cue_text_edit.setPlaceholderText("Click a transcript line to edit Sinhala/English text...")
@@ -139,15 +143,25 @@ class TranscriptPanel(QWidget):
         ed_lay.addLayout(align_row)
 
         act_row = QHBoxLayout()
-        btn_add = QPushButton("+ Add")
-        btn_add.clicked.connect(self._on_add_manual_cue)
-        btn_split = QPushButton("Split")
-        btn_split.clicked.connect(self._on_split_cue)
-        btn_merge = QPushButton("Merge Next")
-        btn_merge.clicked.connect(self._on_merge_next)
-        btn_del = QPushButton("Delete")
-        btn_del.clicked.connect(self._on_delete_cue)
-        for b in (btn_add, btn_split, btn_merge, btn_del):
+        act_row.setSpacing(6)
+        self.btn_add_cue = QPushButton("Add")
+        self.btn_add_cue.setObjectName("CompactButton")
+        self.btn_add_cue.setIconSize(QSize(14, 14))
+        self.btn_add_cue.clicked.connect(self._on_add_manual_cue)
+        self.btn_split_cue = QPushButton("Split")
+        self.btn_split_cue.setObjectName("CompactButton")
+        self.btn_split_cue.setIconSize(QSize(14, 14))
+        self.btn_split_cue.clicked.connect(self._on_split_cue)
+        self.btn_merge_cue = QPushButton("Merge")
+        self.btn_merge_cue.setObjectName("CompactButton")
+        self.btn_merge_cue.setIconSize(QSize(14, 14))
+        self.btn_merge_cue.clicked.connect(self._on_merge_next)
+        self.btn_del_cue = QPushButton("Delete")
+        self.btn_del_cue.setObjectName("CompactButton")
+        self.btn_del_cue.setIconSize(QSize(14, 14))
+        self.btn_del_cue.clicked.connect(self._on_delete_cue)
+        for b in (self.btn_add_cue, self.btn_split_cue, self.btn_merge_cue, self.btn_del_cue):
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
             act_row.addWidget(b)
         ed_lay.addLayout(act_row)
         tr_lay.addWidget(ed_box)
@@ -282,6 +296,15 @@ class TranscriptPanel(QWidget):
         mw_lay.addWidget(dict_box, 1)
 
         self.tabs.addTab(mw_tab, "My Words")
+
+    def apply_theme_icons(self, is_dark: bool) -> None:
+        fg = DARK_TEXT if is_dark else LIGHT_TEXT
+        self.btn_transcribe.setIcon(svg_icon("sparkles", "#FFFFFF", 15))
+        self.btn_realign.setIcon(svg_icon("refresh", fg, 14))
+        self.btn_add_cue.setIcon(svg_icon("plus", fg, 14))
+        self.btn_split_cue.setIcon(svg_icon("split", fg, 14))
+        self.btn_merge_cue.setIcon(svg_icon("merge", fg, 14))
+        self.btn_del_cue.setIcon(svg_icon("trash", fg, 14))
 
     def bind_project(self, project: Project) -> None:
         self._project = project
