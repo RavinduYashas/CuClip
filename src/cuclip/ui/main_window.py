@@ -89,14 +89,16 @@ class MainWindow(QMainWindow):
         h_lay.setContentsMargins(12, 6, 12, 6)
         h_lay.setSpacing(10)
 
-        # Approved CuClip lockup (custom PNG if present, else exact 5-segment copper citrus icon + CuClip text)
+        # Approved CuClip lockup (theme-aware transparent dark/light PNGs, custom PNG, or fallback icon + text)
         self.brand_container = QHBoxLayout()
         self.brand_container.setSpacing(7)
         self.logo_icon_lbl = QLabel()
         self.logo_text_lbl = QLabel()
-        if "custom_lockup" in self.brand_assets:
-            pm = QPixmap(str(self.brand_assets["custom_lockup"])).scaledToHeight(30, Qt.TransformationMode.SmoothTransformation)
-            self.logo_icon_lbl.setPixmap(pm)
+        self._has_image_lockup = bool(
+            ("lockup_dark" in self.brand_assets and "lockup_light" in self.brand_assets)
+            or "custom_lockup" in self.brand_assets
+        )
+        if self._has_image_lockup:
             self.logo_text_lbl.setVisible(False)
         else:
             pm = QPixmap(str(self.brand_assets["icon_png"])).scaled(24, 24, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
@@ -272,14 +274,24 @@ class MainWindow(QMainWindow):
             self.transcript_panel.tabs.setCurrentIndex(sub_tab)
 
     def _update_brand_lockup(self) -> None:
-        if "custom_lockup" not in self.brand_assets:
-            clip_color = DARK_TEXT if self.user_store.theme == "dark" else LIGHT_TEXT
+        is_dark = self.user_store.theme == "dark"
+        if self._has_image_lockup:
+            key = "lockup_dark" if is_dark else "lockup_light"
+            img_path = self.brand_assets.get(key) or self.brand_assets.get("custom_lockup")
+            if img_path and img_path.exists():
+                dpr = max(1.0, float(self.devicePixelRatioF()))
+                target_h = int(round(30 * dpr))
+                pm = QPixmap(str(img_path)).scaledToHeight(target_h, Qt.TransformationMode.SmoothTransformation)
+                pm.setDevicePixelRatio(dpr)
+                self.logo_icon_lbl.setPixmap(pm)
+        else:
+            clip_color = DARK_TEXT if is_dark else LIGHT_TEXT
             self.logo_text_lbl.setText(
                 f"<span style='font-size:20px; font-weight:800; letter-spacing:-0.4px;'>"
                 f"<span style='color:{LOGO_COPPER};'>Cu</span>"
                 f"<span style='color:{clip_color};'>Clip</span></span>"
             )
-        self.btn_theme.setText("☀ Light" if self.user_store.theme == "dark" else "🌙 Dark")
+        self.btn_theme.setText("☀ Light" if is_dark else "🌙 Dark")
 
     def _apply_current_theme(self) -> None:
         app = QApplication.instance()

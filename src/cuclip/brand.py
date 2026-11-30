@@ -195,6 +195,12 @@ def ensure_brand_assets(brand_dir: Path, project_root: Path | None = None) -> Di
         "icon_svg": icon_svg,
         "icon_ico": icon_ico,
     }
+    lockup_dark = brand_dir / "cuclip_lockup_dark.png"
+    lockup_light = brand_dir / "cuclip_lockup_light.png"
+    if lockup_dark.exists():
+        result["lockup_dark"] = lockup_dark
+    if lockup_light.exists():
+        result["lockup_light"] = lockup_light
     if custom_lockup is not None:
         result["custom_lockup"] = custom_lockup
     return result
