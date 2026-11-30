@@ -1,0 +1,266 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Count 7 /Kids [5 0 R 7 0 R 9 0 R 11 0 R 13 0 R 15 0 R 17 0 R] >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /R 3 0 R /B 4 0 R >> >> /Contents 6 0 R >>
+endobj
+6 0 obj
+<< /Length 1984 >>
+stream
+0.78 0.37 0.16 rg 46 798 503 5 re f
+0.12 0.13 0.14 rg
+BT /B 22 Tf 1 0 0 1 46 783 Tm (CuClip | Windows desktop build guide) Tj ET
+BT /B 13 Tf 1 0 0 1 46 747 Tm (Product contract) Tj ET
+BT /R 11 Tf 1 0 0 1 46 720 Tm (Build a local video subtitling and voiceover editor for Sinhala and English creators.) Tj ET
+BT /R 11 Tf 1 0 0 1 46 705 Tm (A creator drops in a gameplay clip, generates a timed transcript, corrects) Tj ET
+BT /R 11 Tf 1 0 0 1 46 690 Tm (mixed-language speech, adds narration and effects, then exports a captioned MP4 or a) Tj ET
+BT /R 11 Tf 1 0 0 1 46 675 Tm (clean SRT. The development environment is Google Antigravity. The delivered product is) Tj ET
+BT /R 11 Tf 1 0 0 1 46 660 Tm (a Windows desktop executable.) Tj ET
+BT /B 13 Tf 1 0 0 1 46 635 Tm (Offline operation) Tj ET
+BT /R 11 Tf 1 0 0 1 46 608 Tm (Download the multilingual speech model once, or import a model directory. Cache it) Tj ET
+BT /R 11 Tf 1 0 0 1 46 593 Tm (locally and show its location and readiness. After setup, import, transcription,) Tj ET
+BT /R 11 Tf 1 0 0 1 46 578 Tm (narration, editing, saving and export must work with the network disabled. No account,) Tj ET
+BT /R 11 Tf 1 0 0 1 46 563 Tm (Gemini API key, per-minute charge or cloud rendering is required. Gemini voices are an) Tj ET
+BT /R 11 Tf 1 0 0 1 46 548 Tm (optional future extension with separate credentials and pricing.) Tj ET
+BT /B 13 Tf 1 0 0 1 46 523 Tm (How to use this guide) Tj ET
+BT /R 11 Tf 1 0 0 1 46 496 Tm (Give Antigravity the whole document and the approved logo. Copy the build instruction) Tj ET
+BT /R 11 Tf 1 0 0 1 46 481 Tm (on the last page. Implement in milestones and keep the app runnable after each. The) Tj ET
+BT /R 11 Tf 1 0 0 1 46 466 Tm (project layout, default model configuration and test thresholds below are proposed) Tj ET
+BT /R 11 Tf 1 0 0 1 46 451 Tm (implementation choices.) Tj ET
+BT /R 9 Tf 46 30 Td (CuClip   /   Implementation guide                                         1 of 7) Tj ET
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /R 3 0 R /B 4 0 R >> >> /Contents 8 0 R >>
+endobj
+8 0 obj
+<< /Length 2259 >>
+stream
+0.78 0.37 0.16 rg 46 798 503 5 re f
+0.12 0.13 0.14 rg
+BT /B 22 Tf 1 0 0 1 46 783 Tm (01 | Brand and editor layout) Tj ET
+BT /B 13 Tf 1 0 0 1 46 747 Tm (Approved identity) Tj ET
+BT /R 11 Tf 1 0 0 1 46 720 Tm (Spell CuClip exactly. Use the approved minimal copper citrus lockup. The icon is a) Tj ET
+BT /R 11 Tf 1 0 0 1 46 705 Tm (full circular front view of a halved orange, made of five rounded segments. Its visual) Tj ET
+BT /R 11 Tf 1 0 0 1 46 690 Tm (height is close to the capital C. Use the same muted copper for the icon and Cu. Keep) Tj ET
+BT /R 11 Tf 1 0 0 1 46 675 Tm (a transparent background and use the icon alone for the taskbar. Artwork reference:) Tj ET
+BT /R 11 Tf 1 0 0 1 46 660 Tm (Minimal copper citrus CuClip lockup.png.) Tj ET
+BT /B 13 Tf 1 0 0 1 46 635 Tm (Palette and themes) Tj ET
+BT /R 11 Tf 1 0 0 1 46 608 Tm (Proposed solid logo token #C5672B for both icon and Cu. UI accent #D96B24 for) Tj ET
+BT /R 11 Tf 1 0 0 1 46 593 Tm (selection and active caption words. Dark base #17191C, panels #25282C, light base) Tj ET
+BT /R 11 Tf 1 0 0 1 46 578 Tm (#FAFAF8, audio waveform #59A99B. Use graphite Clip lettering on light surfaces and) Tj ET
+BT /R 11 Tf 1 0 0 1 46 563 Tm (warm white on dark. Keep readable text contrast in selected controls. A sun/moon) Tj ET
+BT /R 11 Tf 1 0 0 1 46 548 Tm (switch beside Export changes the editor instantly and remembers the choice across) Tj ET
+BT /R 11 Tf 1 0 0 1 46 533 Tm (launches. Exported caption styling is a project setting independent of the UI theme.) Tj ET
+BT /B 13 Tf 1 0 0 1 46 508 Tm (Workspace) Tj ET
+BT /R 11 Tf 1 0 0 1 46 481 Tm (Compact left tool rail. Central preview with play/pause, seek, elapsed time and) Tj ET
+BT /R 11 Tf 1 0 0 1 46 466 Tm (volume. Right panel with Transcript, Voiceover and context controls. Bottom timeline) Tj ET
+BT /R 11 Tf 1 0 0 1 46 451 Tm (shares a playhead across source video, captions, icons/effects and narration) Tj ET
+BT /R 11 Tf 1 0 0 1 46 436 Tm (waveforms. Click any transcript line to seek. Include drag-and-drop, file picker,) Tj ET
+BT /R 11 Tf 1 0 0 1 46 421 Tm (source aspect ratio and a 9:16 reel canvas with a crop preview.) Tj ET
+BT /R 9 Tf 46 30 Td (CuClip   /   Implementation guide                                         2 of 7) Tj ET
+endstream
+endobj
+9 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /R 3 0 R /B 4 0 R >> >> /Contents 10 0 R >>
+endobj
+10 0 obj
+<< /Length 2364 >>
+stream
+0.78 0.37 0.16 rg 46 798 503 5 re f
+0.12 0.13 0.14 rg
+BT /B 22 Tf 1 0 0 1 46 783 Tm (02 | Captions, styles and effects) Tj ET
+BT /B 13 Tf 1 0 0 1 46 747 Tm (Generate and edit) Tj ET
+BT /R 11 Tf 1 0 0 1 46 720 Tm (Choose Auto, Sinhala or English. Extract audio and run a local multilingual) Tj ET
+BT /R 11 Tf 1 0 0 1 46 705 Tm (faster-whisper model with word timestamps. Build bottom-aligned one- or two-line cues) Tj ET
+BT /R 11 Tf 1 0 0 1 46 690 Tm (around pauses and readable phrases. Retain original spellings in both scripts. Review) Tj ET
+BT /R 11 Tf 1 0 0 1 46 675 Tm (speech over game audio. Support inline correction, splitting and merging cues, and) Tj ET
+BT /R 11 Tf 1 0 0 1 46 660 Tm (dragging start/end handles. Seek and preview immediately after edits.) Tj ET
+BT /B 13 Tf 1 0 0 1 46 635 Tm (Word timing and user styles) Tj ET
+BT /R 11 Tf 1 0 0 1 46 608 Tm (Keep word times inside their cue bounds. Edited phrases may invalidate alignment.) Tj ET
+BT /R 11 Tf 1 0 0 1 46 593 Tm (Re-align that cue or use line highlighting until the user adjusts timing. Use a) Tj ET
+BT /R 11 Tf 1 0 0 1 46 578 Tm (Sinhala-capable font and keep grapheme clusters intact. Gaming Pop uses bold outlined) Tj ET
+BT /R 11 Tf 1 0 0 1 46 563 Tm (text and an active-word accent; Clean Sinhala uses a legible two-line layout. Let the) Tj ET
+BT /R 11 Tf 1 0 0 1 46 548 Tm (user change font, size, fill, outline and placement, and save a named preset such as) Tj ET
+BT /R 11 Tf 1 0 0 1 46 533 Tm (YashzXP.) Tj ET
+BT /B 13 Tf 1 0 0 1 46 508 Tm (Dictionary and effects) Tj ET
+BT /R 11 Tf 1 0 0 1 46 481 Tm (My Words stores user-approved corrections for names such as Los Santos and YashzXP.) Tj ET
+BT /R 11 Tf 1 0 0 1 46 466 Tm (Present suggestions for review on subsequent clips. Map editable keywords such as) Tj ET
+BT /R 11 Tf 1 0 0 1 46 451 Tm (parachute to icon assets. Suggest each occurrence, let the editor choose a time and) Tj ET
+BT /R 11 Tf 1 0 0 1 46 436 Tm (duration, then preview. Provide zoom and pop effects with adjustable start/end and) Tj ET
+BT /R 11 Tf 1 0 0 1 46 421 Tm (strength. Place a zoom on the actual parachute-opening frame even if the word is) Tj ET
+BT /R 11 Tf 1 0 0 1 46 406 Tm (spoken earlier. Export the same placement and animation.) Tj ET
+BT /R 9 Tf 46 30 Td (CuClip   /   Implementation guide                                         3 of 7) Tj ET
+endstream
+endobj
+11 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /R 3 0 R /B 4 0 R >> >> /Contents 12 0 R >>
+endobj
+12 0 obj
+<< /Length 2415 >>
+stream
+0.78 0.37 0.16 rg 46 798 503 5 re f
+0.12 0.13 0.14 rg
+BT /B 22 Tf 1 0 0 1 46 783 Tm (03 | Voiceover and audio) Tj ET
+BT /B 13 Tf 1 0 0 1 46 747 Tm (Three ways to add a voice) Tj ET
+BT /R 11 Tf 1 0 0 1 46 720 Tm (At the playhead, choose Text to Voice, Record My Voice or Import Audio. For generated) Tj ET
+BT /R 11 Tf 1 0 0 1 46 705 Tm (speech, choose Sinhala or English, enter one line, choose a voice and speed, preview) Tj ET
+BT /R 11 Tf 1 0 0 1 46 690 Tm (it with Listen, then add it as a separate clip. Offer local eSpeak NG variants with) Tj ET
+BT /R 11 Tf 1 0 0 1 46 675 Tm (proposed presets Deep Narrator, Bright and Fast Gaming. Audition the same) Tj ET
+BT /R 11 Tf 1 0 0 1 46 660 Tm (mixed-language sentence across presets. Installed voice data determines available) Tj ET
+BT /R 11 Tf 1 0 0 1 46 645 Tm (variants. Expect synthetic delivery.) Tj ET
+BT /B 13 Tf 1 0 0 1 46 620 Tm (Record, import and revise) Tj ET
+BT /R 11 Tf 1 0 0 1 46 593 Tm (Record through a selected microphone with start, stop, listen and retake. Import a) Tj ET
+BT /R 11 Tf 1 0 0 1 46 578 Tm (phone recording and preview before insertion. Each voice clip has its own start, gain) Tj ET
+BT /R 11 Tf 1 0 0 1 46 563 Tm (and duration. Drag to reposition. Change the text, voice or speed for one generated) Tj ET
+BT /R 11 Tf 1 0 0 1 46 548 Tm (line and regenerate just that clip. Recalculate its duration and linked cues. Give a) Tj ET
+BT /R 11 Tf 1 0 0 1 46 533 Tm (clear choice if it overlaps the next scene or exceeds the video end.) Tj ET
+BT /B 13 Tf 1 0 0 1 46 508 Tm (Matching captions and mixing) Tj ET
+BT /R 11 Tf 1 0 0 1 46 481 Tm (Add matching subtitles from the typed script and actual generated duration. Preserve) Tj ET
+BT /R 11 Tf 1 0 0 1 46 466 Tm (spelling. Use word highlights only when word-level alignment exists. Moving a linked) Tj ET
+BT /R 11 Tf 1 0 0 1 46 451 Tm (voice clip moves its captions. Paste Full Script splits text into editable sentences) Tj ET
+BT /R 11 Tf 1 0 0 1 46 436 Tm (and generates separately movable clips. Optional ducking reduces original game audio) Tj ET
+BT /R 11 Tf 1 0 0 1 46 421 Tm (during narration with smooth ramps, then restores it. Combine overlapping narration) Tj ET
+BT /R 11 Tf 1 0 0 1 46 406 Tm (intervals for ducking and keep preview/export mix levels consistent.) Tj ET
+BT /R 9 Tf 46 30 Td (CuClip   /   Implementation guide                                         4 of 7) Tj ET
+endstream
+endobj
+13 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /R 3 0 R /B 4 0 R >> >> /Contents 14 0 R >>
+endobj
+14 0 obj
+<< /Length 2601 >>
+stream
+0.78 0.37 0.16 rg 46 798 503 5 re f
+0.12 0.13 0.14 rg
+BT /B 22 Tf 1 0 0 1 46 783 Tm (04 | Implementation and project data) Tj ET
+BT /B 13 Tf 1 0 0 1 46 747 Tm (Languages and components) Tj ET
+BT /R 11 Tf 1 0 0 1 46 720 Tm (Python is the application language. PySide6 supplies the native window, widgets,) Tj ET
+BT /R 11 Tf 1 0 0 1 46 705 Tm (timeline and settings. Qt Multimedia handles playback and microphone capture.) Tj ET
+BT /R 11 Tf 1 0 0 1 46 690 Tm (faster-whisper with CTranslate2 handles local ASR. Start with a multilingual model and) Tj ET
+BT /R 11 Tf 1 0 0 1 46 675 Tm (CPU int8. eSpeak NG supplies local speech synthesis. FFprobe inspects media; FFmpeg) Tj ET
+BT /R 11 Tf 1 0 0 1 46 660 Tm (extracts, resamples, mixes and renders. ASS/libass draws styled subtitles. SRT is the) Tj ET
+BT /R 11 Tf 1 0 0 1 46 645 Tm (portable plain-text subtitle output. JSON stores the project. PyInstaller packages the) Tj ET
+BT /R 11 Tf 1 0 0 1 46 630 Tm (Windows build.) Tj ET
+BT /B 13 Tf 1 0 0 1 46 605 Tm (Data model) Tj ET
+BT /R 11 Tf 1 0 0 1 46 578 Tm (Store project.json with schemaVersion, source media reference, source duration,) Tj ET
+BT /R 11 Tf 1 0 0 1 46 563 Tm (canvas/crop, caption cues, style presets, narration clips and effects. Use stable IDs) Tj ET
+BT /R 11 Tf 1 0 0 1 46 548 Tm (and integer milliseconds. Cue fields: id, startMs, endMs, text, words[], styleId and) Tj ET
+BT /R 11 Tf 1 0 0 1 46 533 Tm (optional linkedVoiceId. Voice fields: id, audioPath, startMs, durationMs, gain, type,) Tj ET
+BT /R 11 Tf 1 0 0 1 46 518 Tm (script and voice settings. Effect fields: id, kind, startMs, endMs, asset reference) Tj ET
+BT /R 11 Tf 1 0 0 1 46 503 Tm (and settings. Separate per-user theme, global presets and My Words from the project.) Tj ET
+BT /B 13 Tf 1 0 0 1 46 478 Tm (Files and reliability) Tj ET
+BT /R 11 Tf 1 0 0 1 46 451 Tm (Place generated/recorded audio and imported assets under project-relative folders.) Tj ET
+BT /R 11 Tf 1 0 0 1 46 436 Tm (Support relinking moved source media. Save atomically and preserve the last valid) Tj ET
+BT /R 11 Tf 1 0 0 1 46 421 Tm (project if saving fails. Run ASR, synthesis and FFmpeg jobs outside the UI thread.) Tj ET
+BT /R 11 Tf 1 0 0 1 46 406 Tm (Show progress and cancellation. Render to a temporary destination, verify it and) Tj ET
+BT /R 11 Tf 1 0 0 1 46 391 Tm (rename on success. Keep original media intact. Use one timeline and layout calculation) Tj ET
+BT /R 11 Tf 1 0 0 1 46 376 Tm (for both preview and export.) Tj ET
+BT /R 9 Tf 46 30 Td (CuClip   /   Implementation guide                                         5 of 7) Tj ET
+endstream
+endobj
+15 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /R 3 0 R /B 4 0 R >> >> /Contents 16 0 R >>
+endobj
+16 0 obj
+<< /Length 2759 >>
+stream
+0.78 0.37 0.16 rg 46 798 503 5 re f
+0.12 0.13 0.14 rg
+BT /B 22 Tf 1 0 0 1 46 783 Tm (05 | Build sequence and release checks) Tj ET
+BT /B 13 Tf 1 0 0 1 46 747 Tm (1. Bootstrap the Windows app) Tj ET
+BT /R 11 Tf 1 0 0 1 46 720 Tm (Create a virtual environment, pin tested dependencies and add a module entry point) Tj ET
+BT /R 11 Tf 1 0 0 1 46 705 Tm (such as python -m cuclip. Suggested modules: ui, project, transcription, voice,) Tj ET
+BT /R 11 Tf 1 0 0 1 46 690 Tm (timeline and rendering. Check ffmpeg, ffprobe, libass, speech model, voice data and) Tj ET
+BT /R 11 Tf 1 0 0 1 46 675 Tm (fonts at startup. Show actionable setup messages. Document install, launch and first) Tj ET
+BT /R 11 Tf 1 0 0 1 46 660 Tm (model download.) Tj ET
+BT /B 13 Tf 1 0 0 1 46 635 Tm (2. Finish the first playable edit) Tj ET
+BT /R 11 Tf 1 0 0 1 46 608 Tm (Import a 30-second clip, preview it, generate captions, edit a word, add one Sinhala) Tj ET
+BT /R 11 Tf 1 0 0 1 46 593 Tm (TTS line at 4 seconds, save, reopen and export MP4 plus UTF-8 SRT. Probe streams and) Tj ET
+BT /R 11 Tf 1 0 0 1 46 578 Tm (duration. Compare caption starts/ends to the timeline at several points. Check Sinhala) Tj ET
+BT /R 11 Tf 1 0 0 1 46 563 Tm (glyph shaping on both preview and final video.) Tj ET
+BT /B 13 Tf 1 0 0 1 46 538 Tm (3. Finish the creator workflow) Tj ET
+BT /R 11 Tf 1 0 0 1 46 511 Tm (Add the remaining features in sections 01-03. Test word highlighting after edits,) Tj ET
+BT /R 11 Tf 1 0 0 1 46 496 Tm (style persistence, My Words, 9:16 crop, icon suggestions, frame-specific zoom,) Tj ET
+BT /R 11 Tf 1 0 0 1 46 481 Tm (per-line voice choice, microphone import/recording, full-script generation and audio) Tj ET
+BT /R 11 Tf 1 0 0 1 46 466 Tm (ducking. Verify both themes, readable controls and persistent settings. Test silent) Tj ET
+BT /R 11 Tf 1 0 0 1 46 451 Tm (input, missing model, missing mic, moved media and cancelled export.) Tj ET
+BT /B 13 Tf 1 0 0 1 46 426 Tm (4. Ship the desktop build) Tj ET
+BT /R 11 Tf 1 0 0 1 46 399 Tm (Build on Windows with PyInstaller. Bundle required Qt plugins, fonts, voice data and) Tj ET
+BT /R 11 Tf 1 0 0 1 46 384 Tm (selected media tools or document their installation. Track dependency versions and) Tj ET
+BT /R 11 Tf 1 0 0 1 46 369 Tm (applicable distribution notices. Test on a clean Windows account without system) Tj ET
+BT /R 11 Tf 1 0 0 1 46 354 Tm (Python. After initial model setup, repeat the complete edit offline. Deliver) Tj ET
+BT /R 11 Tf 1 0 0 1 46 339 Tm (executable/distribution folder, run instructions, test evidence and any unverified) Tj ET
+BT /R 11 Tf 1 0 0 1 46 324 Tm (hardware-specific behavior.) Tj ET
+BT /R 9 Tf 46 30 Td (CuClip   /   Implementation guide                                         6 of 7) Tj ET
+endstream
+endobj
+17 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /R 3 0 R /B 4 0 R >> >> /Contents 18 0 R >>
+endobj
+18 0 obj
+<< /Length 2596 >>
+stream
+0.78 0.37 0.16 rg 46 798 503 5 re f
+0.12 0.13 0.14 rg
+BT /B 22 Tf 1 0 0 1 46 783 Tm (06 | Antigravity master prompt) Tj ET
+BT /B 13 Tf 1 0 0 1 46 747 Tm (Paste this instruction with the full guide attached) Tj ET
+BT /R 11 Tf 1 0 0 1 46 720 Tm (Build CuClip as a real Windows desktop video subtitle and voiceover editor. Treat this) Tj ET
+BT /R 11 Tf 1 0 0 1 46 705 Tm (guide as the product specification. Use the latest approved five-segment CuClip logo.) Tj ET
+BT /R 11 Tf 1 0 0 1 46 690 Tm (Implement the full import-to-export workflow in Python, PySide6, faster-whisper,) Tj ET
+BT /R 11 Tf 1 0 0 1 46 675 Tm (eSpeak NG and FFmpeg. Use local processing and persistent JSON projects. The core) Tj ET
+BT /R 11 Tf 1 0 0 1 46 660 Tm (product must run without an API key after the first model setup.) Tj ET
+BT /R 11 Tf 1 0 0 1 46 635 Tm (Start by inspecting the repository and identifying the existing entry point. If the) Tj ET
+BT /R 11 Tf 1 0 0 1 46 620 Tm (folder is empty, scaffold it. Implement the milestones in order, keeping a working) Tj ET
+BT /R 11 Tf 1 0 0 1 46 605 Tm (executable path after each one. Use actual media, audio, timestamps and exports. Wire) Tj ET
+BT /R 11 Tf 1 0 0 1 46 590 Tm (every visible action to working behavior. Preserve mixed Sinhala/English text. Ensure) Tj ET
+BT /R 11 Tf 1 0 0 1 46 575 Tm (theme changes affect the editor while caption presets control the rendered video.) Tj ET
+BT /R 11 Tf 1 0 0 1 46 550 Tm (Run the checks in section 05. If a microphone, Windows machine or speech model is) Tj ET
+BT /R 11 Tf 1 0 0 1 46 535 Tm (unavailable, complete independent checks and list the precise outstanding test.) Tj ET
+BT /R 11 Tf 1 0 0 1 46 520 Tm (Deliver source, reproducible setup and run commands, a Windows packaging) Tj ET
+BT /R 11 Tf 1 0 0 1 46 505 Tm (configuration, and a short report of verified behavior. Keep optional cloud voices) Tj ET
+BT /R 11 Tf 1 0 0 1 46 490 Tm (separate from the free local workflow.) Tj ET
+BT /B 13 Tf 1 0 0 1 46 465 Tm (First demo) Tj ET
+BT /R 11 Tf 1 0 0 1 46 438 Tm (Use a 30-second GTA bike jump with Sinhala/English narration. Correct Los Santos, add) Tj ET
+BT /R 11 Tf 1 0 0 1 46 423 Tm (a narrator at 4 seconds, link captions, place a parachute icon on a spoken cue and a) Tj ET
+BT /R 11 Tf 1 0 0 1 46 408 Tm (zoom on the actual opening frame. Export the source-ratio and 9:16 versions. Reopen) Tj ET
+BT /R 11 Tf 1 0 0 1 46 393 Tm (the project and verify the same text, effects, audio mix and timing.) Tj ET
+BT /R 9 Tf 46 30 Td (CuClip   /   Implementation guide                                         7 of 7) Tj ET
+endstream
+endobj
+xref
+0 19
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000155 00000 n 
+0000000225 00000 n 
+0000000300 00000 n 
+0000000434 00000 n 
+0000002469 00000 n 
+0000002603 00000 n 
+0000004913 00000 n 
+0000005048 00000 n 
+0000007464 00000 n 
+0000007600 00000 n 
+0000010067 00000 n 
+0000010203 00000 n 
+0000012856 00000 n 
+0000012992 00000 n 
+0000015803 00000 n 
+0000015939 00000 n 
+trailer
+<< /Size 19 /Root 1 0 R >>
+startxref
+18587
+%%EOF
