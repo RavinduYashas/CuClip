@@ -66,7 +66,7 @@ class VideoCanvas(QWidget):
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self.setAcceptDrops(True)
-        self.setMinimumSize(420, 260)
+        self.setMinimumSize(280, 180)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
 
         self._frame_image: Optional[QImage] = None
@@ -425,10 +425,10 @@ class PreviewWidget(QWidget):
 
         # Transport + Aspect Ratio / Crop + Volume
         ctrl = QHBoxLayout()
-        ctrl.setSpacing(8)
+        ctrl.setSpacing(6)
         self.btn_back = QPushButton("-2s")
         self.btn_back.setObjectName("CompactButton")
-        self.btn_back.setMinimumWidth(64)
+        self.btn_back.setMinimumWidth(54)
         self.btn_back.setIconSize(QSize(14, 14))
         self.btn_back.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_back.clicked.connect(lambda: self.seek_ms(self.current_position_ms() - 2000))
@@ -436,7 +436,7 @@ class PreviewWidget(QWidget):
 
         self.btn_play = QPushButton("Play")
         self.btn_play.setObjectName("PrimaryButton")
-        self.btn_play.setMinimumWidth(96)
+        self.btn_play.setMinimumWidth(84)
         self.btn_play.setIconSize(QSize(15, 15))
         self.btn_play.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_play.clicked.connect(self.toggle_play_pause)
@@ -444,16 +444,16 @@ class PreviewWidget(QWidget):
 
         self.btn_fwd = QPushButton("+2s")
         self.btn_fwd.setObjectName("CompactButton")
-        self.btn_fwd.setMinimumWidth(64)
+        self.btn_fwd.setMinimumWidth(54)
         self.btn_fwd.setIconSize(QSize(14, 14))
         self.btn_fwd.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_fwd.clicked.connect(lambda: self.seek_ms(self.current_position_ms() + 2000))
         ctrl.addWidget(self.btn_fwd)
 
-        ctrl.addSpacing(8)
+        ctrl.addSpacing(4)
         ctrl.addWidget(QLabel("Canvas:"))
         self.aspect_combo = QComboBox()
-        self.aspect_combo.setMinimumWidth(116)
+        self.aspect_combo.setMinimumWidth(98)
         self.aspect_combo.addItem("Source Ratio", "source")
         self.aspect_combo.addItem("9:16 Reel", "9:16")
         self.aspect_combo.currentIndexChanged.connect(self._on_aspect_changed)
@@ -464,7 +464,8 @@ class PreviewWidget(QWidget):
         self.crop_slider = QSlider(Qt.Orientation.Horizontal)
         self.crop_slider.setRange(0, 100)
         self.crop_slider.setValue(50)
-        self.crop_slider.setFixedWidth(96)
+        self.crop_slider.setMinimumWidth(60)
+        self.crop_slider.setMaximumWidth(96)
         self.crop_slider.valueChanged.connect(self._on_crop_changed)
         ctrl.addWidget(self.crop_slider)
         self._update_crop_visibility(False)
@@ -475,7 +476,8 @@ class PreviewWidget(QWidget):
         self.vol_slider = QSlider(Qt.Orientation.Horizontal)
         self.vol_slider.setRange(0, 100)
         self.vol_slider.setValue(int(self._master_volume * 100))
-        self.vol_slider.setFixedWidth(92)
+        self.vol_slider.setMinimumWidth(56)
+        self.vol_slider.setMaximumWidth(90)
         self.vol_slider.valueChanged.connect(self._on_volume_changed)
         ctrl.addWidget(self.vol_slider)
 

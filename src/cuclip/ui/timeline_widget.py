@@ -39,7 +39,7 @@ class TimelineCanvas(QWidget):
 
     HEADER_W = 104
     RULER_H = 22
-    TRACK_H = 34
+    TRACK_H = 30
     TRACK_GAP = 4
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
@@ -441,8 +441,9 @@ class TimelineWidget(QWidget):
 
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
-        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOn)
-        self.scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.canvas = TimelineCanvas(self)
         self.canvas.seek_requested.connect(self.seek_requested.emit)
         self.canvas.cue_selected.connect(self.cue_selected.emit)

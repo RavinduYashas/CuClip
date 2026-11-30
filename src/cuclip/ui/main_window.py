@@ -66,8 +66,8 @@ class MainWindow(QMainWindow):
         self._waveform_workers: Dict[str, WaveformWorker] = {}
 
         self.setWindowTitle(f"{__app_name__} {__version__}")
-        self.resize(1380, 860)
-        self.setMinimumSize(1040, 680)
+        self.resize(1360, 840)
+        self.setMinimumSize(1040, 720)
         if self.brand_assets.get("icon_png") and self.brand_assets["icon_png"].exists():
             self.setWindowIcon(QIcon(str(self.brand_assets["icon_png"])))
 
@@ -83,13 +83,13 @@ class MainWindow(QMainWindow):
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
 
-        # --- Top Header Bar ---
+        # --- Top Header Bar (CapCut-inspired sleek compact density) ---
         header = QFrame()
         header.setObjectName("HeaderBar")
-        header.setFixedHeight(60)
+        header.setFixedHeight(48)
         h_lay = QHBoxLayout(header)
-        h_lay.setContentsMargins(16, 8, 16, 8)
-        h_lay.setSpacing(10)
+        h_lay.setContentsMargins(14, 5, 14, 5)
+        h_lay.setSpacing(8)
 
         # Approved CuClip lockup (theme-aware transparent dark/light PNGs, custom PNG, or fallback icon + text)
         self.brand_container = QHBoxLayout()
@@ -113,8 +113,12 @@ class MainWindow(QMainWindow):
         h_lay.addSpacing(8)
         self.project_name_lbl = QLabel("Untitled Project")
         self.project_name_lbl.setObjectName("MutedLabel")
-        h_lay.addWidget(self.project_name_lbl)
-        h_lay.addStretch()
+        self.project_name_lbl.setMinimumWidth(40)
+        self.project_name_lbl.setSizePolicy(
+            self.project_name_lbl.sizePolicy().horizontalPolicy().Ignored,
+            self.project_name_lbl.sizePolicy().verticalPolicy(),
+        )
+        h_lay.addWidget(self.project_name_lbl, 1)
 
         self.btn_import = QPushButton("Import Video")
         self.btn_import.setIconSize(QSize(16, 16))
@@ -152,17 +156,17 @@ class MainWindow(QMainWindow):
 
         outer.addWidget(header)
 
-        # --- Workspace Body: Rounded Left Tool Rail + Rounded Preview/Right/Timeline Cards ---
+        # --- Workspace Body: Slim Left Tool Rail + Rounded Preview/Right/Timeline Cards ---
         body = QHBoxLayout()
-        body.setContentsMargins(10, 10, 10, 8)
-        body.setSpacing(10)
+        body.setContentsMargins(8, 8, 8, 6)
+        body.setSpacing(8)
 
         rail = QFrame()
         rail.setObjectName("ToolRail")
-        rail.setFixedWidth(96)
+        rail.setFixedWidth(74)
         rail_lay = QVBoxLayout(rail)
-        rail_lay.setContentsMargins(8, 10, 8, 10)
-        rail_lay.setSpacing(8)
+        rail_lay.setContentsMargins(6, 8, 6, 8)
+        rail_lay.setSpacing(6)
 
         self.rail_group = QButtonGroup(self)
         self.rail_group.setExclusive(True)
@@ -180,7 +184,7 @@ class MainWindow(QMainWindow):
             btn.setObjectName("RailButton")
             btn.setText(label)
             btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
-            btn.setIconSize(QSize(20, 20))
+            btn.setIconSize(QSize(17, 17))
             btn.setCheckable(True)
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
             btn.clicked.connect(lambda _checked, s=stack_idx, t=sub_tab: self._switch_right_panel(s, t))
@@ -194,7 +198,7 @@ class MainWindow(QMainWindow):
         self.btn_setup.setObjectName("RailButton")
         self.btn_setup.setText("Setup")
         self.btn_setup.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
-        self.btn_setup.setIconSize(QSize(20, 20))
+        self.btn_setup.setIconSize(QSize(17, 17))
         self.btn_setup.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_setup.clicked.connect(self.open_setup_dialog)
         rail_lay.addWidget(self.btn_setup)
@@ -204,10 +208,12 @@ class MainWindow(QMainWindow):
         # Main vertical splitter: Top (Preview Card + Right Card) / Bottom (Shared Timeline Card)
         v_split = QSplitter(Qt.Orientation.Vertical)
         v_split.setHandleWidth(8)
+        v_split.setChildrenCollapsible(False)
 
         # Horizontal splitter: Central Video Preview | Right Context Panel
         h_split = QSplitter(Qt.Orientation.Horizontal)
         h_split.setHandleWidth(8)
+        h_split.setChildrenCollapsible(False)
 
         preview_card = QFrame()
         preview_card.setObjectName("WorkspaceCard")
@@ -225,22 +231,24 @@ class MainWindow(QMainWindow):
         rc_lay = QVBoxLayout(right_card)
         rc_lay.setContentsMargins(6, 6, 6, 6)
         self.right_stack = SmoothStackedWidget()
-        self.right_stack.setMinimumWidth(385)
+        self.right_stack.setMinimumWidth(340)
 
         def _wrap_scroll(widget: QWidget) -> QScrollArea:
             sa = QScrollArea()
             sa.setWidgetResizable(True)
             sa.setFrameShape(QFrame.Shape.NoFrame)
+            sa.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
             sa.setWidget(widget)
             return sa
 
+        # TranscriptPanel manages its own internal scrolling so top bar and bottom editor NEVER clip!
         self.transcript_panel = TranscriptPanel(self.user_store, self)
         self.transcript_panel.transcribe_requested.connect(self.start_transcription)
         self.transcript_panel.transcribe_cancel_requested.connect(self.cancel_transcription)
         self.transcript_panel.seek_requested.connect(self.preview.seek_ms)
         self.transcript_panel.cue_selected.connect(self._on_cue_selected)
         self.transcript_panel.project_modified.connect(self._on_project_modified)
-        self.right_stack.addWidget(_wrap_scroll(self.transcript_panel))
+        self.right_stack.addWidget(self.transcript_panel)
 
         self.voiceover_panel = VoiceoverPanel(self)
         self.voiceover_panel.project_modified.connect(self._on_project_modified)
@@ -257,7 +265,7 @@ class MainWindow(QMainWindow):
         h_split.addWidget(right_card)
         h_split.setStretchFactor(0, 3)
         h_split.setStretchFactor(1, 2)
-        h_split.setSizes([770, 470])
+        h_split.setSizes([740, 480])
         v_split.addWidget(h_split)
 
         timeline_card = QFrame()
@@ -265,7 +273,7 @@ class MainWindow(QMainWindow):
         tl_lay = QVBoxLayout(timeline_card)
         tl_lay.setContentsMargins(6, 4, 6, 6)
         self.timeline = TimelineWidget(self)
-        self.timeline.setMinimumHeight(232)
+        self.timeline.setMinimumHeight(212)
         self.timeline.seek_requested.connect(self.preview.seek_ms)
         self.timeline.cue_selected.connect(self._on_timeline_cue_selected)
         self.timeline.voice_selected.connect(self._on_timeline_voice_selected)
@@ -275,7 +283,7 @@ class MainWindow(QMainWindow):
         v_split.addWidget(timeline_card)
         v_split.setStretchFactor(0, 3)
         v_split.setStretchFactor(1, 1)
-        v_split.setSizes([540, 240])
+        v_split.setSizes([540, 224])
 
         body.addWidget(v_split, 1)
         outer.addLayout(body, 1)
@@ -317,7 +325,7 @@ class MainWindow(QMainWindow):
             img_path = self.brand_assets.get(key) or self.brand_assets.get("custom_lockup")
             if img_path and img_path.exists():
                 dpr = max(1.0, float(self.devicePixelRatioF()))
-                target_h = int(round(32 * dpr))
+                target_h = int(round(26 * dpr))
                 pm = QPixmap(str(img_path)).scaledToHeight(target_h, Qt.TransformationMode.SmoothTransformation)
                 pm.setDevicePixelRatio(dpr)
                 self.logo_icon_lbl.setPixmap(pm)
@@ -341,8 +349,8 @@ class MainWindow(QMainWindow):
         self.btn_theme.setIcon(svg_icon("sun" if is_dark else "moon", fg, 16))
 
         for btn, (_label, icon_name, _s, _t) in zip(self._rail_buttons, self._rail_specs):
-            btn.setIcon(stateful_rail_icon(icon_name, muted, "#FFFFFF", 20))
-        self.btn_setup.setIcon(svg_icon("setup", muted, 20))
+            btn.setIcon(stateful_rail_icon(icon_name, muted, "#FFFFFF", 17))
+        self.btn_setup.setIcon(svg_icon("setup", muted, 17))
 
         self.preview.apply_theme_icons(is_dark)
         self.timeline.apply_theme_icons(is_dark)

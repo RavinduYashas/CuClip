@@ -1,4 +1,4 @@
-"""Instant Dark and Light theme stylesheets with soft organic rounded geometry inspired by the CuClip citrus logo."""
+"""Instant Dark and Light theme stylesheets with CapCut-inspired flat clean hierarchy and CuClip organic curves."""
 
 from __future__ import annotations
 
@@ -22,7 +22,6 @@ from cuclip.brand import (
     SUCCESS_GREEN,
     UI_ACCENT,
     UI_ACCENT_HOVER,
-    WAVEFORM_TEAL,
 )
 
 
@@ -34,71 +33,92 @@ def build_stylesheet(theme: str) -> str:
     border = DARK_BORDER if is_dark else LIGHT_BORDER
     text = DARK_TEXT if is_dark else LIGHT_TEXT
     muted = DARK_MUTED if is_dark else LIGHT_MUTED
-    hover_bg = "#353B45" if is_dark else "#E5E2D9"
-    input_bg = "#1B1E23" if is_dark else "#FFFFFF"
+    hover_bg = "#323740" if is_dark else "#E5E2D9"
+    input_bg = "#1A1D21" if is_dark else "#FFFFFF"
+    subtle_border = "rgba(255, 255, 255, 0.07)" if is_dark else "rgba(0, 0, 0, 0.08)"
+    divider = "rgba(255, 255, 255, 0.13)" if is_dark else "rgba(0, 0, 0, 0.12)"
     selected_text = "#FFFFFF"
+
+    scroll_idle = "rgba(180, 186, 196, 0.22)" if is_dark else "rgba(90, 95, 105, 0.22)"
+    scroll_hover = "rgba(210, 215, 224, 0.58)" if is_dark else "rgba(60, 65, 75, 0.55)"
+    scroll_active = UI_ACCENT
 
     return f"""
     QMainWindow, QDialog, QWidget {{
         background-color: {base};
         color: {text};
         font-family: "Nirmala UI", "Segoe UI", sans-serif;
-        font-size: 13px;
+        font-size: 12px;
+    }}
+    QScrollArea, QScrollArea > QWidget > QWidget, QStackedWidget {{
+        background-color: transparent;
     }}
     QFrame#HeaderBar {{
         background-color: {panel};
-        border-bottom: 1px solid {border};
+        border-bottom: 1px solid {divider};
     }}
     QFrame#ToolRail {{
         background-color: {panel};
-        border: 1px solid {border};
-        border-radius: 16px;
+        border: 1px solid {subtle_border};
+        border-radius: 14px;
     }}
     QFrame#WorkspaceCard {{
         background-color: {panel};
-        border: 1px solid {border};
-        border-radius: 16px;
-    }}
-    QFrame#PanelSurface, QGroupBox {{
-        background-color: {panel};
-        border: 1px solid {border};
+        border: 1px solid {subtle_border};
         border-radius: 14px;
     }}
+    QFrame#PanelSurface {{
+        background-color: {panel};
+        border: 1px solid {subtle_border};
+        border-radius: 12px;
+    }}
+    /* Clean CapCut-style borderless sections: full-width top divider line with title cleanly below it */
     QGroupBox {{
+        background-color: transparent;
+        border: none;
+        border-top: 1px solid {divider};
+        border-radius: 0px;
         margin-top: 12px;
-        padding: 12px 10px 10px 10px;
-        font-weight: 600;
+        padding: 34px 2px 8px 2px;
+        font-size: 12px;
+        font-weight: 700;
     }}
     QGroupBox::title {{
-        subcontrol-origin: margin;
+        subcontrol-origin: padding;
         subcontrol-position: top left;
-        left: 12px;
-        padding: 0 6px;
+        left: 2px;
+        top: 10px;
+        padding: 0px;
+        background-color: transparent;
         color: {text};
     }}
     QLabel {{
         background: transparent;
         color: {text};
+        font-size: 12px;
     }}
     QLabel#MutedLabel {{
         color: {muted};
-        font-size: 12px;
+        font-size: 11px;
     }}
     QLabel#StatusBadgeOk {{
         color: {SUCCESS_GREEN};
         font-weight: 600;
+        font-size: 11px;
     }}
     QLabel#StatusBadgeWarn {{
         color: {UI_ACCENT};
         font-weight: 600;
+        font-size: 11px;
     }}
     QPushButton {{
         background-color: {elevated};
         color: {text};
-        border: 1px solid {border};
-        border-radius: 11px;
-        padding: 7px 14px;
-        min-height: 20px;
+        border: 1px solid {subtle_border};
+        border-radius: 9px;
+        padding: 5px 11px;
+        min-height: 18px;
+        font-size: 11.5px;
         font-weight: 600;
     }}
     QPushButton:hover {{
@@ -111,19 +131,19 @@ def build_stylesheet(theme: str) -> str:
     }}
     QPushButton:disabled {{
         color: {muted};
-        opacity: 0.55;
+        opacity: 0.5;
     }}
     QPushButton#PrimaryButton {{
         background-color: {UI_ACCENT};
         color: #FFFFFF;
-        border: 1px solid {LOGO_COPPER};
-        border-radius: 12px;
-        padding: 8px 16px;
+        border: none;
+        border-radius: 9px;
+        padding: 6px 13px;
+        font-size: 11.5px;
         font-weight: 700;
     }}
     QPushButton#PrimaryButton:hover {{
         background-color: {UI_ACCENT_HOVER};
-        border-color: {UI_ACCENT_HOVER};
     }}
     QPushButton#PrimaryButton:pressed {{
         background-color: {LOGO_COPPER};
@@ -131,10 +151,11 @@ def build_stylesheet(theme: str) -> str:
     QPushButton#CompactButton {{
         background-color: {elevated};
         color: {text};
-        border: 1px solid {border};
-        border-radius: 10px;
-        padding: 5px 10px;
-        min-height: 20px;
+        border: 1px solid {subtle_border};
+        border-radius: 8px;
+        padding: 4px 9px;
+        min-height: 18px;
+        font-size: 11px;
         font-weight: 600;
     }}
     QPushButton#CompactButton:hover {{
@@ -145,37 +166,37 @@ def build_stylesheet(theme: str) -> str:
         background-color: {DANGER_RED};
         color: #FFFFFF;
         border: none;
-        border-radius: 11px;
-        padding: 7px 14px;
+        border-radius: 9px;
+        padding: 5px 11px;
+        font-size: 11.5px;
         font-weight: 600;
     }}
     QToolButton#RailButton {{
         background-color: transparent;
         border: 1px solid transparent;
-        border-radius: 14px;
-        padding: 8px 4px;
-        font-size: 11px;
+        border-radius: 11px;
+        padding: 6px 2px;
+        font-size: 10px;
         font-weight: 600;
         color: {muted};
-        min-height: 54px;
-        min-width: 72px;
+        min-height: 44px;
+        min-width: 56px;
     }}
     QToolButton#RailButton:hover {{
         background-color: {hover_bg};
         color: {text};
-        border-color: {border};
     }}
     QToolButton#RailButton:checked {{
         background-color: {UI_ACCENT};
         color: #FFFFFF;
-        border-color: {LOGO_COPPER};
     }}
     QPushButton#ThemeToggle {{
         background-color: {elevated};
         color: {text};
-        border: 1px solid {border};
-        border-radius: 12px;
-        padding: 7px 13px;
+        border: 1px solid {subtle_border};
+        border-radius: 9px;
+        padding: 5px 10px;
+        font-size: 11.5px;
         font-weight: 600;
     }}
     QPushButton#ThemeToggle:hover {{
@@ -185,41 +206,44 @@ def build_stylesheet(theme: str) -> str:
     QLineEdit, QTextEdit, QPlainTextEdit, QSpinBox, QDoubleSpinBox, QComboBox {{
         background-color: {input_bg};
         color: {text};
-        border: 1px solid {border};
-        border-radius: 10px;
-        padding: 6px 10px;
-        min-height: 20px;
+        border: 1px solid {subtle_border};
+        border-radius: 8px;
+        padding: 5px 8px;
+        min-height: 18px;
+        font-size: 11.5px;
         selection-background-color: {UI_ACCENT};
         selection-color: {selected_text};
     }}
     QLineEdit:focus, QTextEdit:focus, QPlainTextEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus {{
-        border: 1.5px solid {UI_ACCENT};
+        border: 1px solid {UI_ACCENT};
     }}
     QComboBox::drop-down {{
         border: none;
-        width: 24px;
+        width: 20px;
     }}
     QComboBox QAbstractItemView {{
         background-color: {elevated};
         color: {text};
         border: 1px solid {border};
-        border-radius: 10px;
-        padding: 4px;
+        border-radius: 8px;
+        padding: 3px;
+        font-size: 11.5px;
         selection-background-color: {UI_ACCENT};
         selection-color: {selected_text};
     }}
     QListWidget, QTableWidget, QTreeWidget {{
         background-color: {input_bg};
         color: {text};
-        border: 1px solid {border};
-        border-radius: 12px;
-        padding: 4px;
+        border: 1px solid {subtle_border};
+        border-radius: 9px;
+        padding: 3px;
+        font-size: 11.5px;
         outline: none;
     }}
     QListWidget::item, QTableWidget::item {{
-        padding: 7px 9px;
-        margin: 2px 0;
-        border-radius: 9px;
+        padding: 5px 7px;
+        margin: 1px 0;
+        border-radius: 7px;
         border: none;
     }}
     QListWidget::item:hover {{
@@ -233,68 +257,72 @@ def build_stylesheet(theme: str) -> str:
         background-color: {panel};
         color: {muted};
         border: none;
-        border-bottom: 1px solid {border};
-        padding: 6px 8px;
+        border-bottom: 1px solid {divider};
+        padding: 5px 7px;
+        font-size: 11px;
         font-weight: 600;
     }}
+    /* Clean CapCut-style flat underline tabs (no inner box border) */
     QTabWidget::pane {{
-        border: 1px solid {border};
-        border-radius: 14px;
-        background-color: {panel};
-        top: -1px;
+        border: none;
+        border-top: 1px solid {divider};
+        background-color: transparent;
+        padding-top: 6px;
     }}
     QTabBar::tab {{
-        background-color: {base};
+        background-color: transparent;
         color: {muted};
-        border: 1px solid {border};
-        border-radius: 11px;
-        padding: 7px 14px;
-        margin-right: 5px;
-        margin-bottom: 6px;
+        border: none;
+        border-bottom: 2px solid transparent;
+        padding: 6px 12px;
+        margin-right: 4px;
+        font-size: 12px;
         font-weight: 600;
     }}
     QTabBar::tab:hover {{
         color: {text};
-        border-color: {UI_ACCENT};
     }}
     QTabBar::tab:selected {{
-        background-color: {UI_ACCENT};
-        color: #FFFFFF;
-        border-color: {LOGO_COPPER};
+        color: {UI_ACCENT};
+        border-bottom: 2px solid {UI_ACCENT};
     }}
     QSlider::groove:horizontal {{
-        height: 7px;
+        height: 5px;
         background: {border};
-        border-radius: 4px;
+        border-radius: 3px;
     }}
     QSlider::sub-page:horizontal {{
         background: {UI_ACCENT};
-        border-radius: 4px;
+        border-radius: 3px;
     }}
     QSlider::handle:horizontal {{
         background: {text};
-        border: 2.5px solid {UI_ACCENT};
-        width: 15px;
-        height: 15px;
-        margin: -5px 0;
-        border-radius: 9px;
+        border: 2px solid {UI_ACCENT};
+        width: 12px;
+        height: 12px;
+        margin: -4px 0;
+        border-radius: 7px;
     }}
     QProgressBar {{
         background-color: {input_bg};
-        border: 1px solid {border};
-        border-radius: 9px;
+        border: 1px solid {subtle_border};
+        border-radius: 7px;
         text-align: center;
         color: {text};
-        height: 18px;
+        font-size: 11px;
+        height: 15px;
     }}
     QProgressBar::chunk {{
         background-color: {UI_ACCENT};
-        border-radius: 8px;
+        border-radius: 6px;
+    }}
+    QCheckBox {{
+        font-size: 11.5px;
     }}
     QCheckBox::indicator {{
-        width: 18px;
-        height: 18px;
-        border-radius: 6px;
+        width: 15px;
+        height: 15px;
+        border-radius: 5px;
         border: 1.5px solid {border};
         background-color: {input_bg};
     }}
@@ -302,22 +330,37 @@ def build_stylesheet(theme: str) -> str:
         background-color: {UI_ACCENT};
         border-color: {LOGO_COPPER};
     }}
-    QScrollBar:vertical, QScrollBar:horizontal {{
+    /* CapCut-style slim floating pill scrollbars (subtle at rest, clear when scrolling/hovering) */
+    QScrollBar:vertical {{
         background: transparent;
-        width: 10px;
-        height: 10px;
+        width: 6px;
+        margin: 3px 1px 3px 1px;
         border: none;
     }}
-    QScrollBar::handle:vertical, QScrollBar::handle:horizontal {{
-        background: {border};
-        border-radius: 5px;
-        min-height: 26px;
-        min-width: 26px;
+    QScrollBar:horizontal {{
+        background: transparent;
+        height: 6px;
+        margin: 1px 3px 1px 3px;
+        border: none;
     }}
-    QScrollBar::handle:hover {{
-        background: {WAVEFORM_TEAL};
+    QScrollBar::handle:vertical {{
+        background: {scroll_idle};
+        border-radius: 3px;
+        min-height: 28px;
     }}
-    QScrollBar::add-line, QScrollBar::sub-line {{
+    QScrollBar::handle:horizontal {{
+        background: {scroll_idle};
+        border-radius: 3px;
+        min-width: 28px;
+    }}
+    QScrollBar::handle:vertical:hover, QScrollBar::handle:horizontal:hover {{
+        background: {scroll_hover};
+    }}
+    QScrollBar::handle:vertical:pressed, QScrollBar::handle:horizontal:pressed {{
+        background: {scroll_active};
+    }}
+    QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page {{
+        background: transparent;
         width: 0;
         height: 0;
     }}
@@ -327,8 +370,9 @@ def build_stylesheet(theme: str) -> str:
     QStatusBar {{
         background-color: {panel};
         color: {muted};
-        border-top: 1px solid {border};
-        padding: 2px 10px;
+        border-top: 1px solid {divider};
+        font-size: 11px;
+        padding: 1px 10px;
     }}
     """
 

@@ -48,13 +48,15 @@ class EffectsPanel(QWidget):
 
     def _build_ui(self) -> None:
         root = QVBoxLayout(self)
-        root.setContentsMargins(4, 4, 4, 4)
-        root.setSpacing(6)
+        root.setContentsMargins(8, 6, 8, 8)
+        root.setSpacing(14)
 
         # --- Keyword-to-Icon Suggestions ---
         sug_box = QGroupBox("Keyword-to-Icon Suggestions (e.g. parachute)")
         sug_lay = QVBoxLayout(sug_box)
         self.sug_list = QListWidget()
+        self.sug_list.setWordWrap(True)
+        self.sug_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.sug_list.setMaximumHeight(96)
         sug_lay.addWidget(self.sug_list)
 
@@ -83,6 +85,8 @@ class EffectsPanel(QWidget):
         sug_lay.addLayout(map_row)
 
         self.kw_list = QListWidget()
+        self.kw_list.setWordWrap(True)
+        self.kw_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.kw_list.setMaximumHeight(76)
         sug_lay.addWidget(self.kw_list)
         btn_rem_kw = QPushButton("Remove Selected Keyword Mapping")
@@ -109,6 +113,8 @@ class EffectsPanel(QWidget):
         fx_box = QGroupBox("Timeline Effects")
         fx_lay = QVBoxLayout(fx_box)
         self.fx_list = QListWidget()
+        self.fx_list.setWordWrap(True)
+        self.fx_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.fx_list.setMaximumHeight(110)
         self.fx_list.currentItemChanged.connect(self._on_fx_selected)
         fx_lay.addWidget(self.fx_list)
