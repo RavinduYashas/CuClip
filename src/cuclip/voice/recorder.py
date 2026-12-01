@@ -34,12 +34,19 @@ class VoiceRecorder(QObject):
 
     def __init__(self, parent: Optional[QObject] = None) -> None:
         super().__init__(parent)
-        self._capture = QMediaCaptureSession(self)
+        # Lazy-initialize Qt Multimedia capture/recorder on first record() so app startup
+        # does not block probing Windows Media Foundation hardware video/audio encoders.
+        self._capture: Optional[QMediaCaptureSession] = None
         self._audio_input: Optional[QAudioInput] = None
-        self._recorder = QMediaRecorder(self)
-        self._capture.setRecorder(self._recorder)
+        self._recorder: Optional[QMediaRecorder] = None
         self._last_output_path: Optional[Path] = None
 
+    def _ensure_recorder(self) -> None:
+        if self._recorder is not None:
+            return
+        self._capture = QMediaCaptureSession(self)
+        self._recorder = QMediaRecorder(self)
+        self._capture.setRecorder(self._recorder)
         self._recorder.recorderStateChanged.connect(self._on_state_changed)
         self._recorder.errorOccurred.connect(self._on_error)
         self._recorder.durationChanged.connect(lambda ms: self.duration_changed.emit(int(ms)))
@@ -60,9 +67,11 @@ class VoiceRecorder(QObject):
         return result
 
     def is_recording(self) -> bool:
-        return self._recorder.recorderState() == QMediaRecorder.RecorderState.RecordingState
+        return self._recorder is not None and self._recorder.recorderState() == QMediaRecorder.RecorderState.RecordingState
 
     def start(self, output_path: Path, device_index: int = 0) -> None:
+        self._ensure_recorder()
+        assert self._capture is not None and self._recorder is not None
         devices: List[QAudioDevice] = QMediaDevices.audioInputs()
         if not devices:
             msg = "No microphone detected on this PC. Connect a microphone or use Import Audio / Text to Voice."

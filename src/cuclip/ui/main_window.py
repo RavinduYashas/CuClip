@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import json
 import tempfile
 from pathlib import Path
-from typing import Dict, Optional
+from typing import Dict, List, Optional
 
-from PySide6.QtCore import QSize, Qt
+from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtGui import QAction, QIcon, QKeySequence, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
@@ -28,11 +29,12 @@ from PySide6.QtWidgets import (
 
 from cuclip import __app_name__, __version__
 from cuclip.brand import DARK_MUTED, DARK_TEXT, LIGHT_MUTED, LIGHT_TEXT, LOGO_COPPER, ensure_brand_assets
-from cuclip.config import get_app_root, get_brand_dir, get_models_dir
+from cuclip.config import get_app_root, get_brand_dir, get_models_dir, get_user_data_dir
 from cuclip.media.probe import check_environment, probe_media
 from cuclip.project.models import Project
 from cuclip.project.storage import ProjectStorage
 from cuclip.project.user_store import UserStore
+from cuclip.timeline.controller import split_cue
 from cuclip.transcription.engine import TranscriptionEngine
 from cuclip.ui.dialogs import ExportDialog, SetupDialog
 from cuclip.ui.effects_panel import EffectsPanel
@@ -42,8 +44,8 @@ from cuclip.ui.themes import apply_theme
 from cuclip.ui.timeline_widget import TimelineWidget
 from cuclip.ui.transcript_panel import TranscriptPanel
 from cuclip.ui.voiceover_panel import VoiceoverPanel
-from cuclip.ui.widgets import SmoothStackedWidget
-from cuclip.ui.workers import TranscribeWorker, WaveformWorker
+from cuclip.ui.widgets import SmoothStackedWidget, ToastBanner
+from cuclip.ui.workers import EnvCheckWorker, ThumbnailWorker, TranscribeWorker, WaveformWorker
 
 
 class MainWindow(QMainWindow):
@@ -64,6 +66,14 @@ class MainWindow(QMainWindow):
 
         self._transcribe_worker: Optional[TranscribeWorker] = None
         self._waveform_workers: Dict[str, WaveformWorker] = {}
+        self._thumb_worker: Optional[ThumbnailWorker] = None
+        self._env_worker: Optional[EnvCheckWorker] = None
+
+        # Undo / Redo snapshot history
+        self._undo_stack: List[str] = []
+        self._redo_stack: List[str] = []
+        self._last_snapshot: str = json.dumps(self.project.to_dict(), ensure_ascii=False)
+        self._restoring_history: bool = False
 
         self.setWindowTitle(f"{__app_name__} {__version__}")
         self.resize(1360, 840)
@@ -72,6 +82,14 @@ class MainWindow(QMainWindow):
             self.setWindowIcon(QIcon(str(self.brand_assets["icon_png"])))
 
         self._build_ui()
+        self.toast = ToastBanner(self)
+
+        # Auto-save draft every 60 seconds when edits are pending
+        self._autosave_timer = QTimer(self)
+        self._autosave_timer.setInterval(60_000)
+        self._autosave_timer.timeout.connect(self._on_autosave_tick)
+        self._autosave_timer.start()
+
         self._bind_project_to_widgets()
         self._apply_current_theme()
         self._run_startup_check()
@@ -222,7 +240,8 @@ class MainWindow(QMainWindow):
         self.preview = PreviewWidget(self)
         self.preview.file_dropped.connect(self.import_video)
         self.preview.position_changed.connect(self._on_playhead_changed)
-        self.preview.canvas_changed.connect(self._on_project_modified)
+        self.preview.preview_dragging.connect(self._on_live_preview_dirty)
+        self.preview.canvas_changed.connect(self._on_canvas_committed)
         pv_lay.addWidget(self.preview)
         h_split.addWidget(preview_card)
 
@@ -247,6 +266,7 @@ class MainWindow(QMainWindow):
         self.transcript_panel.transcribe_cancel_requested.connect(self.cancel_transcription)
         self.transcript_panel.seek_requested.connect(self.preview.seek_ms)
         self.transcript_panel.cue_selected.connect(self._on_cue_selected)
+        self.transcript_panel.style_preview_changed.connect(self._on_live_preview_dirty)
         self.transcript_panel.project_modified.connect(self._on_project_modified)
         self.right_stack.addWidget(self.transcript_panel)
 
@@ -278,7 +298,13 @@ class MainWindow(QMainWindow):
         self.timeline.cue_selected.connect(self._on_timeline_cue_selected)
         self.timeline.voice_selected.connect(self._on_timeline_voice_selected)
         self.timeline.effect_selected.connect(self._on_timeline_effect_selected)
+        self.timeline.timeline_dragging.connect(self._on_live_preview_dirty)
         self.timeline.timeline_edited.connect(self._on_timeline_edited)
+        self.timeline.drag_started.connect(self._push_undo_snapshot)
+        self.timeline.undo_requested.connect(self.undo)
+        self.timeline.redo_requested.connect(self.redo)
+        self.timeline.split_at_playhead_requested.connect(self.split_cue_at_playhead)
+        self.timeline.delete_selected_requested.connect(self.delete_selected_timeline_item)
         tl_lay.addWidget(self.timeline)
         v_split.addWidget(timeline_card)
         v_split.setStretchFactor(0, 3)
@@ -294,24 +320,49 @@ class MainWindow(QMainWindow):
         self.env_status_lbl = QLabel("")
         self.status_bar.addPermanentWidget(self.env_status_lbl)
 
-        # Keyboard shortcuts
-        save_act = QAction(self)
-        save_act.setShortcut(QKeySequence.StandardKey.Save)
-        save_act.triggered.connect(self.save_project)
-        self.addAction(save_act)
+        # Pro Keyboard Shortcuts
+        def _add_shortcut(seq, slot) -> None:
+            act = QAction(self)
+            act.setShortcut(seq)
+            act.setShortcutContext(Qt.ShortcutContext.WindowShortcut)
+            act.triggered.connect(slot)
+            self.addAction(act)
 
-        play_act = QAction(self)
-        play_act.setShortcut(Qt.Key.Key_Space)
-        play_act.setShortcutContext(Qt.ShortcutContext.WindowShortcut)
-        play_act.triggered.connect(self._on_space_shortcut)
-        self.addAction(play_act)
+        _add_shortcut(QKeySequence.StandardKey.Save, self.save_project)
+        _add_shortcut(QKeySequence.StandardKey.Undo, self.undo)
+        _add_shortcut(QKeySequence.StandardKey.Redo, self.redo)
+        _add_shortcut(QKeySequence("Ctrl+Shift+Z"), self.redo)
+        _add_shortcut(QKeySequence("Ctrl+E"), self.open_export_dialog)
+        _add_shortcut(QKeySequence("Ctrl+B"), self.split_cue_at_playhead)
+        _add_shortcut(Qt.Key.Key_Space, self._on_space_shortcut)
+        _add_shortcut(Qt.Key.Key_Left, lambda: self._nudge_playhead(-500))
+        _add_shortcut(Qt.Key.Key_Right, lambda: self._nudge_playhead(500))
+        _add_shortcut(Qt.Key.Key_M, self._on_mute_shortcut)
+        _add_shortcut(Qt.Key.Key_Delete, self._on_delete_shortcut)
+
+    def _is_typing(self) -> bool:
+        fw = QApplication.focusWidget()
+        return bool(fw and (fw.inherits("QLineEdit") or fw.inherits("QPlainTextEdit") or fw.inherits("QTextEdit") or fw.inherits("QAbstractSpinBox")))
 
     def _on_space_shortcut(self) -> None:
-        # Avoid hijacking spacebar while typing into text boxes
-        fw = QApplication.focusWidget()
-        if fw and fw.inherits("QLineEdit") or (fw and fw.inherits("QPlainTextEdit")) or (fw and fw.inherits("QTextEdit")):
+        if self._is_typing():
             return
         self.preview.toggle_play_pause()
+
+    def _nudge_playhead(self, delta_ms: int) -> None:
+        if self._is_typing():
+            return
+        self.preview.seek_ms(self.preview.current_position_ms() + delta_ms)
+
+    def _on_mute_shortcut(self) -> None:
+        if self._is_typing():
+            return
+        self.preview.toggle_mute()
+
+    def _on_delete_shortcut(self) -> None:
+        if self._is_typing():
+            return
+        self.delete_selected_timeline_item()
 
     def _switch_right_panel(self, stack_idx: int, sub_tab: int = 0) -> None:
         self.right_stack.setCurrentIndexSmooth(stack_idx)
@@ -369,11 +420,18 @@ class MainWindow(QMainWindow):
         self._apply_current_theme()
 
     def _run_startup_check(self) -> None:
-        report = check_environment(self.user_store)
+        self.env_status_lbl.setText("Checking local tools...")
+        if self._env_worker and self._env_worker.isRunning():
+            return
+        self._env_worker = EnvCheckWorker(self.user_store, self)
+        self._env_worker.finished_ok.connect(self._on_startup_check_done)
+        self._env_worker.start()
+
+    def _on_startup_check_done(self, report) -> None:
         ok_count = sum(1 for c in report.checks if c.ok)
         self.env_status_lbl.setText(f"Local Environment: {ok_count}/{len(report.checks)} ready")
         if not report.all_critical_ok:
-            self.status_bar.showMessage("Some local tools need setup — click Setup / Model on the left rail.", 8000)
+            self.status_bar.showMessage("Some local tools need setup — click Setup on the left rail.", 8000)
 
     def _bind_project_to_widgets(self) -> None:
         self.preview.bind_project(self.project, self.storage)
@@ -382,7 +440,132 @@ class MainWindow(QMainWindow):
         self.voiceover_panel.bind_project(self.project, self.storage)
         self.effects_panel.bind_project(self.project)
         self._update_title()
-        self._schedule_all_waveforms()
+        self._reset_undo_history()
+        # Stagger background FFmpeg workers slightly so QMediaPlayer displays the first video frame immediately
+        QTimer.singleShot(150, self._schedule_all_waveforms)
+        QTimer.singleShot(450, self._schedule_thumbnails)
+
+    def _reset_undo_history(self) -> None:
+        self._undo_stack.clear()
+        self._redo_stack.clear()
+        self._last_snapshot = json.dumps(self.project.to_dict(), ensure_ascii=False)
+        self.timeline.set_undo_redo_enabled(False, False)
+
+    def _push_undo_snapshot(self) -> None:
+        if self._restoring_history:
+            return
+        cur = json.dumps(self.project.to_dict(), ensure_ascii=False)
+        if cur != self._last_snapshot:
+            self._undo_stack.append(self._last_snapshot)
+            if len(self._undo_stack) > 40:
+                self._undo_stack.pop(0)
+            self._redo_stack.clear()
+            self._last_snapshot = cur
+            self.timeline.set_undo_redo_enabled(bool(self._undo_stack), False)
+
+    def undo(self) -> None:
+        if not self._undo_stack:
+            return
+        self._restoring_history = True
+        try:
+            cur = json.dumps(self.project.to_dict(), ensure_ascii=False)
+            self._redo_stack.append(cur)
+            prev_raw = self._undo_stack.pop()
+            self.project = Project.from_dict(json.loads(prev_raw))
+            self._last_snapshot = prev_raw
+            self._refresh_after_history_restore()
+            self.toast.show_message("Undid last edit")
+        finally:
+            self._restoring_history = False
+
+    def redo(self) -> None:
+        if not self._redo_stack:
+            return
+        self._restoring_history = True
+        try:
+            cur = json.dumps(self.project.to_dict(), ensure_ascii=False)
+            self._undo_stack.append(cur)
+            nxt_raw = self._redo_stack.pop()
+            self.project = Project.from_dict(json.loads(nxt_raw))
+            self._last_snapshot = nxt_raw
+            self._refresh_after_history_restore()
+            self.toast.show_message("Redid edit")
+        finally:
+            self._restoring_history = False
+
+    def _refresh_after_history_restore(self) -> None:
+        self.preview.canvas.set_project(self.project, self.storage)
+        self.preview.refresh_voice_players()
+        self.timeline.canvas.set_project(self.project)
+        self.transcript_panel.bind_project(self.project)
+        self.voiceover_panel.bind_project(self.project, self.storage)
+        self.effects_panel.bind_project(self.project)
+        self.timeline.set_undo_redo_enabled(bool(self._undo_stack), bool(self._redo_stack))
+        self._dirty = True
+        self._update_title()
+
+    def split_cue_at_playhead(self) -> None:
+        pos = self.preview.current_position_ms()
+        target_id = self.timeline.canvas.selected_ids()[0]
+        target = self.project.get_cue(target_id) if target_id else None
+        if target is None or not (target.startMs < pos < target.endMs):
+            target = next((c for c in self.project.cues if c.startMs < pos < c.endMs), None)
+        if target is None:
+            self.toast.show_message("Move playhead inside a caption cue to split")
+            return
+        self._push_undo_snapshot()
+        if split_cue(self.project, target.id, split_ms=pos):
+            self._on_project_modified()
+            self.toast.show_message("Split caption cue at playhead")
+
+    def delete_selected_timeline_item(self) -> None:
+        cue_id, voice_id, fx_id = self.timeline.canvas.selected_ids()
+        if cue_id:
+            self._push_undo_snapshot()
+            self.project.cues = [c for c in self.project.cues if c.id != cue_id]
+            self.timeline.canvas.set_selected_cue(None)
+            self._on_project_modified()
+            self.toast.show_message("Deleted caption cue")
+        elif voice_id:
+            self._push_undo_snapshot()
+            self.project.voiceClips = [v for v in self.project.voiceClips if v.id != voice_id]
+            self.project.cues = [c for c in self.project.cues if c.linkedVoiceId != voice_id]
+            self.timeline.canvas.set_selected_voice(None)
+            self._on_voice_clips_changed()
+            self._on_project_modified()
+            self.toast.show_message("Deleted narration clip & linked caption")
+        elif fx_id:
+            self._push_undo_snapshot()
+            self.project.effects = [e for e in self.project.effects if e.id != fx_id]
+            self.timeline.canvas.set_selected_effect(None)
+            self._on_project_modified()
+            self.toast.show_message("Deleted effect")
+
+    def _on_autosave_tick(self) -> None:
+        if not self._dirty or not self.project.sourceMedia:
+            return
+        try:
+            if self._is_saved_location:
+                self.storage.save(self.project)
+                self._dirty = False
+                self._update_title()
+                self.status_bar.showMessage("Auto-saved project.", 3000)
+            else:
+                draft_path = get_user_data_dir() / "recovery_draft.json"
+                draft_path.write_text(json.dumps(self.project.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8")
+        except Exception:
+            pass
+
+    def _schedule_thumbnails(self) -> None:
+        self.timeline.canvas.clear_thumbnails()
+        if not self.project.sourceMedia or self.project.sourceDurationMs <= 0:
+            return
+        src = self.storage.resolve_path(self.project.sourceMedia)
+        if not src.exists():
+            return
+        self._thumb_worker = ThumbnailWorker(src, self.project.sourceDurationMs, count=14, parent=self)
+        self._thumb_worker.finished_ok.connect(self.timeline.canvas.set_thumbnails)
+        self._thumb_worker.start()
 
     def _update_title(self) -> None:
         mark = "*" if self._dirty else ""
@@ -391,6 +574,7 @@ class MainWindow(QMainWindow):
 
     def _on_playhead_changed(self, pos_ms: int) -> None:
         self.timeline.canvas.set_playhead_ms(pos_ms)
+        self.timeline.ensure_playhead_visible()
         self.transcript_panel.set_playhead_ms(pos_ms)
         self.voiceover_panel.set_playhead_ms(pos_ms)
         self.effects_panel.set_playhead_ms(pos_ms)
@@ -413,6 +597,19 @@ class MainWindow(QMainWindow):
         self._rail_buttons[4].setChecked(True)
         self.effects_panel.select_effect(fx_id)
 
+    def _on_live_preview_dirty(self) -> None:
+        """Ultra-fast live update during slider/canvas/timeline drags (zero list rebuilds, zero JSON snapshots!)."""
+        self._dirty = True
+        self.preview.refresh_overlay()
+        self.transcript_panel.sync_style_fields_from_project()
+
+    def _on_canvas_committed(self) -> None:
+        self._push_undo_snapshot()
+        self._dirty = True
+        self._update_title()
+        self.preview.refresh_overlay()
+        self.transcript_panel.sync_style_fields_from_project()
+
     def _on_timeline_edited(self) -> None:
         self._dirty = True
         self._update_title()
@@ -422,6 +619,7 @@ class MainWindow(QMainWindow):
         self.effects_panel.refresh_all()
 
     def _on_project_modified(self) -> None:
+        self._push_undo_snapshot()
         self._dirty = True
         self._update_title()
         self.preview.refresh_overlay()
@@ -532,6 +730,7 @@ class MainWindow(QMainWindow):
         self._dirty = False
         self._update_title()
         self.status_bar.showMessage(f"Saved atomically to {saved_path}", 5000)
+        self.toast.show_message(f"Saved project: {self.project.name}")
         return True
 
     def open_project_dialog(self) -> None:
@@ -642,11 +841,9 @@ class MainWindow(QMainWindow):
         self._on_project_modified()
         self._run_startup_check()
         if not cues:
-            QMessageBox.information(
-                self,
-                "No Speech Detected",
-                "No spoken words were detected in the audio track (silent or music-only clip).",
-            )
+            self.toast.show_message("No spoken words detected in source audio", 3200)
+        else:
+            self.toast.show_message(f"Generated {len(cues)} caption cue(s) ({detected_lang})")
 
     def _on_transcription_failed(self, err: str) -> None:
         self.transcript_panel.set_transcribing(False, 0, f"Transcription failed: {err}")
@@ -677,4 +874,7 @@ class MainWindow(QMainWindow):
         if self._transcribe_worker and self._transcribe_worker.isRunning():
             self._transcribe_worker.request_cancel()
             self._transcribe_worker.wait(2000)
+        for w in [self._env_worker, self._thumb_worker, *self._waveform_workers.values()]:
+            if w is not None and w.isRunning():
+                w.wait(1500)
         super().closeEvent(event)

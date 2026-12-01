@@ -38,6 +38,7 @@ from cuclip.project.storage import ProjectStorage
 from cuclip.timeline.controller import check_clip_placement, move_voice_clip, shift_overlapping_clips
 from cuclip.ui.icons import svg_icon
 from cuclip.ui.preview_widget import format_timecode
+from cuclip.ui.widgets import SmoothSlider, ToggleSwitch
 from cuclip.ui.workers import BatchTtsWorker, TtsWorker
 from cuclip.voice.espeak_engine import PRESET_BY_NAME, VOICE_PRESETS, EspeakEngine
 from cuclip.voice.recorder import VoiceRecorder
@@ -141,7 +142,7 @@ class VoiceoverPanel(QWidget):
         self.tts_text.setPlaceholderText("Type Sinhala or English line...")
         tts_lay.addWidget(self.tts_text)
 
-        self.tts_add_caption_chk = QCheckBox("Add linked subtitle (preserves exact spelling)")
+        self.tts_add_caption_chk = ToggleSwitch("Add linked subtitle (preserves exact spelling)")
         self.tts_add_caption_chk.setChecked(True)
         tts_lay.addWidget(self.tts_add_caption_chk)
 
@@ -317,7 +318,7 @@ class VoiceoverPanel(QWidget):
         # --- Audio Ducking & Game Audio Mix ---
         mix_box = QGroupBox("Game Audio Mix && Ducking")
         mx_lay = QVBoxLayout(mix_box)
-        self.duck_chk = QCheckBox("Duck game audio during narration")
+        self.duck_chk = ToggleSwitch("Duck game audio during narration")
         self.duck_chk.setChecked(True)
         self.duck_chk.toggled.connect(self._on_mix_changed)
         mx_lay.addWidget(self.duck_chk)
@@ -325,7 +326,7 @@ class VoiceoverPanel(QWidget):
         duck_row = QHBoxLayout()
         duck_row.setSpacing(6)
         duck_row.addWidget(QLabel("Duck Level:"))
-        self.duck_slider = QSlider(Qt.Orientation.Horizontal)
+        self.duck_slider = SmoothSlider(Qt.Orientation.Horizontal)
         self.duck_slider.setRange(5, 90)
         self.duck_slider.setValue(25)
         self.duck_slider.valueChanged.connect(self._on_mix_changed)

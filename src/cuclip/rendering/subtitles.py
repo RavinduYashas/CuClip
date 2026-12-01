@@ -159,11 +159,13 @@ def generate_ass(
             shadow_w = round(1.5 * scale_factor, 1)
 
         bold_flag = -1 if st.bold else 0
+        italic_flag = -1 if st.italic else 0
+        underline_flag = -1 if st.underline else 0
         align = _placement_to_ass_align(st.placement)
         margin_v = max(24, int(round(st.marginV * scale_factor)))
         style_line = (
             f"Style: {sid},{st.fontFamily},{font_sz},{primary},{secondary},{outline_col},{back_col},"
-            f"{bold_flag},0,0,0,100,100,0,0,{border_style},{outline_w:.1f},{shadow_w:.1f},"
+            f"{bold_flag},{italic_flag},{underline_flag},0,100,100,0,0,{border_style},{outline_w:.1f},{shadow_w:.1f},"
             f"{align},{margin_lr},{margin_lr},{margin_v},1"
         )
         header.append(style_line)
@@ -189,11 +191,22 @@ def generate_ass(
             and len(cue.words) == len(tokenize_words(clean))
         )
 
+        # Custom on-canvas dragged position override (per-cue takes precedence over style, matching VideoCanvas 1:1)
+        pos_tag = ""
+        px_norm = cue.posXNorm if (cue.posXNorm is not None and cue.posYNorm is not None) else style.posXNorm
+        py_norm = cue.posYNorm if (cue.posXNorm is not None and cue.posYNorm is not None) else style.posYNorm
+        if px_norm is not None and py_norm is not None:
+            px = int(round(play_res_x * max(0.05, min(0.95, px_norm))))
+            py = int(round(play_res_y * max(0.05, min(0.95, py_norm))))
+            pos_tag = rf"{{\an5\pos({px},{py})}}"
+
+        layer = max(0, int(cue.track))
+
         if not can_highlight:
             lines = wrap_cue_lines(clean, max_chars_per_line=max_chars_line, max_lines=style.maxLines)
-            ass_text = r"\N".join(_escape_ass(ln) for ln in lines)
+            ass_text = pos_tag + r"\N".join(_escape_ass(ln) for ln in lines)
             events.append(
-                f"Dialogue: 0,{format_ass_time(cue.startMs)},{format_ass_time(cue.endMs)},{style_name},,0,0,0,,{ass_text}"
+                f"Dialogue: {layer},{format_ass_time(cue.startMs)},{format_ass_time(cue.endMs)},{style_name},,0,0,0,,{ass_text}"
             )
             continue
 
@@ -230,9 +243,9 @@ def generate_ass(
                     else:
                         parts.append(esc)
                 rendered_lines.append(" ".join(parts))
-            ass_text = r"\N".join(rendered_lines)
+            ass_text = pos_tag + r"\N".join(rendered_lines)
             events.append(
-                f"Dialogue: 0,{format_ass_time(s_ms)},{format_ass_time(e_ms)},{style_name},,0,0,0,,{ass_text}"
+                f"Dialogue: {layer},{format_ass_time(s_ms)},{format_ass_time(e_ms)},{style_name},,0,0,0,,{ass_text}"
             )
 
     return "\n".join(header + events) + "\n"

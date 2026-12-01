@@ -31,6 +31,7 @@ from cuclip.timeline.layout import (
 )
 from cuclip.transcription.alignment import tokenize_words, wrap_cue_lines
 from cuclip.ui.icons import svg_icon
+from cuclip.ui.widgets import SmoothSlider
 
 VIDEO_EXTENSIONS = {".mp4", ".mkv", ".mov", ".avi", ".webm", ".m4v", ".ts"}
 
@@ -58,14 +59,17 @@ def _qcolor_from_hex(hex_str: str, fallback: str = "#FFFFFF") -> QColor:
 
 
 class VideoCanvas(QWidget):
-    """Paints live video frames with shared-layout 9:16 crop, Zoom/Pop, Icon overlays, and Sinhala-shaped captions."""
+    """Paints live video frames with shared-layout 9:16 crop, Zoom/Pop, Icon overlays, and interactive draggable/resizable Sinhala captions."""
 
     file_dropped = Signal(str)
     clicked_canvas = Signal()
+    style_dragging = Signal()
+    style_changed = Signal()
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self.setAcceptDrops(True)
+        self.setMouseTracking(True)
         self.setMinimumSize(280, 180)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
 
@@ -73,7 +77,41 @@ class VideoCanvas(QWidget):
         self._project: Optional[Project] = None
         self._storage: Optional[ProjectStorage] = None
         self._position_ms: int = 0
+        self._is_playing: bool = False
+        self._safe_zone_enabled: bool = False
         self._icon_cache: Dict[str, QPixmap] = {}
+
+        # Direct on-canvas caption manipulation state (CapCut / Canva style)
+        self._caption_selected: bool = False
+        self._selected_caption_cue_id: Optional[str] = None
+        self._rendered_captions: List[tuple[QRectF, str, str]] = []  # (rect, cue_id, style_id)
+        self._last_video_rect: QRectF = QRectF()
+        self._last_caption_rect: QRectF = QRectF()
+        self._last_caption_style_id: Optional[str] = None
+        self._drag_mode: Optional[str] = None  # "move" | "resize"
+        self._drag_per_cue: bool = False
+        self._drag_start_pos: QPointF = QPointF()
+        self._drag_orig_x_norm: float = 0.5
+        self._drag_orig_y_norm: float = 0.85
+        self._drag_orig_font_size: int = 54
+        self._drag_orig_dist: float = 40.0
+        self._snapped_center_x: bool = False
+
+    def set_playing(self, playing: bool) -> None:
+        playing = bool(playing)
+        if self._is_playing != playing:
+            self._is_playing = playing
+            if not playing:
+                # Re-render paused frame with smooth high-quality scaling
+                self.update()
+
+    def set_safe_zone_enabled(self, enabled: bool) -> None:
+        self._safe_zone_enabled = bool(enabled)
+        self.update()
+
+    def set_caption_selected(self, selected: bool) -> None:
+        self._caption_selected = bool(selected)
+        self.update()
 
     def set_project(self, project: Optional[Project], storage: Optional[ProjectStorage]) -> None:
         self._project = project
@@ -127,15 +165,141 @@ class VideoCanvas(QWidget):
                     event.acceptProposedAction()
                     return
 
+    def _caption_corners(self) -> List[QPointF]:
+        r = self._last_caption_rect
+        return [r.topLeft(), r.topRight(), r.bottomLeft(), r.bottomRight()]
+
+    def _hit_corner(self, pos: QPointF) -> int:
+        if not self._caption_selected or self._last_caption_rect.isEmpty():
+            return -1
+        for idx, pt in enumerate(self._caption_corners()):
+            if (pos - pt).manhattanLength() <= 16.0:
+                return idx
+        return -1
+
     def mousePressEvent(self, event) -> None:
-        if event.button() == Qt.MouseButton.LeftButton:
+        if event.button() == Qt.MouseButton.LeftButton and self._project is not None:
+            pos = event.position()
+            corner = self._hit_corner(pos)
+            if corner >= 0 and self._last_caption_style_id:
+                st = self._project.get_style(self._last_caption_style_id)
+                self._drag_mode = "resize"
+                self._drag_start_pos = pos
+                self._drag_orig_font_size = st.fontSize
+                center = self._last_caption_rect.center()
+                dx = pos.x() - center.x()
+                dy = pos.y() - center.y()
+                self._drag_orig_dist = max(20.0, (dx * dx + dy * dy) ** 0.5)
+                event.accept()
+                return
+
+            for cap_rect, cid, sid in reversed(self._rendered_captions):
+                if cap_rect.adjusted(-8, -8, 8, 8).contains(pos):
+                    self._caption_selected = True
+                    self._selected_caption_cue_id = cid
+                    self._last_caption_rect = cap_rect
+                    self._last_caption_style_id = sid
+                    self._drag_mode = "move"
+                    self._drag_start_pos = pos
+                    cue = self._project.get_cue(cid)
+                    st = self._project.get_style(sid)
+                    # Multi-text / extra-row cues move independently per cue; single row-1 cues move their style
+                    self._drag_per_cue = bool(
+                        cue is not None
+                        and (len(self._rendered_captions) > 1 or cue.track > 0 or cue.posXNorm is not None)
+                    )
+                    vr = self._last_video_rect
+                    if self._drag_per_cue and cue is not None and cue.posXNorm is not None and cue.posYNorm is not None:
+                        self._drag_orig_x_norm = cue.posXNorm
+                        self._drag_orig_y_norm = cue.posYNorm
+                    elif not self._drag_per_cue and st.posXNorm is not None and st.posYNorm is not None:
+                        self._drag_orig_x_norm = st.posXNorm
+                        self._drag_orig_y_norm = st.posYNorm
+                    elif vr.width() > 1 and vr.height() > 1:
+                        c = cap_rect.center()
+                        self._drag_orig_x_norm = max(0.08, min(0.92, (c.x() - vr.left()) / vr.width()))
+                        self._drag_orig_y_norm = max(0.08, min(0.92, (c.y() - vr.top()) / vr.height()))
+                    self.update()
+                    event.accept()
+                    return
+
+            if self._caption_selected:
+                self._caption_selected = False
+                self._selected_caption_cue_id = None
+                self.update()
+                event.accept()
+                return
+
             self.clicked_canvas.emit()
         super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event) -> None:
+        pos = event.position()
+        if self._drag_mode is None:
+            corner = self._hit_corner(pos)
+            if corner in (0, 3):
+                self.setCursor(Qt.CursorShape.SizeFDiagCursor)
+            elif corner in (1, 2):
+                self.setCursor(Qt.CursorShape.SizeBDiagCursor)
+            elif any(r.adjusted(-6, -6, 6, 6).contains(pos) for r, _c, _s in self._rendered_captions):
+                self.setCursor(Qt.CursorShape.SizeAllCursor)
+            else:
+                self.setCursor(Qt.CursorShape.ArrowCursor)
+            super().mouseMoveEvent(event)
+            return
+
+        if self._project is None or not self._last_caption_style_id:
+            return
+        st = self._project.get_style(self._last_caption_style_id)
+        vr = self._last_video_rect
+
+        if self._drag_mode == "move" and vr.width() > 1 and vr.height() > 1:
+            dx_norm = (pos.x() - self._drag_start_pos.x()) / vr.width()
+            dy_norm = (pos.y() - self._drag_start_pos.y()) / vr.height()
+            nx = max(0.08, min(0.92, self._drag_orig_x_norm + dx_norm))
+            ny = max(0.08, min(0.92, self._drag_orig_y_norm + dy_norm))
+            # Magnetic horizontal center snap for effortless alignment
+            if abs(nx - 0.5) < 0.025:
+                nx = 0.5
+                self._snapped_center_x = True
+            else:
+                self._snapped_center_x = False
+            if self._drag_per_cue and self._selected_caption_cue_id:
+                cue = self._project.get_cue(self._selected_caption_cue_id)
+                if cue is not None:
+                    cue.posXNorm = round(nx, 4)
+                    cue.posYNorm = round(ny, 4)
+            else:
+                st.posXNorm = round(nx, 4)
+                st.posYNorm = round(ny, 4)
+            self.update()
+            self.style_dragging.emit()
+        elif self._drag_mode == "resize":
+            center = self._last_caption_rect.center()
+            dx = pos.x() - center.x()
+            dy = pos.y() - center.y()
+            cur_dist = max(12.0, (dx * dx + dy * dy) ** 0.5)
+            ratio = cur_dist / max(20.0, self._drag_orig_dist)
+            new_size = max(22, min(120, int(round(self._drag_orig_font_size * ratio))))
+            if new_size != st.fontSize:
+                st.fontSize = new_size
+                self.update()
+                self.style_dragging.emit()
+
+    def mouseReleaseEvent(self, event) -> None:
+        if self._drag_mode is not None:
+            self._drag_mode = None
+            self._snapped_center_x = False
+            self.update()
+            self.style_changed.emit()
+        super().mouseReleaseEvent(event)
 
     def paintEvent(self, event) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+        # During active playback, fast scaling avoids CPU bilinear bottleneck on 1080p/4K frames;
+        # when paused, SmoothPixmapTransform renders crisp inspection quality.
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, not self._is_playing)
         painter.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
 
         w = self.width()
@@ -169,6 +333,10 @@ class VideoCanvas(QWidget):
         dx = (w - disp_w) // 2
         dy = (h - disp_h) // 2
         target_rect = QRectF(dx, dy, disp_w, disp_h)
+        self._last_video_rect = target_rect
+        self._last_caption_rect = QRectF()
+        self._last_caption_style_id = None
+        self._rendered_captions = []
 
         painter.save()
         painter.setClipRect(target_rect)
@@ -209,15 +377,63 @@ class VideoCanvas(QWidget):
             painter.restore()
 
         # Paint active subtitles using exact Sinhala-capable font & project StylePreset (independent of UI theme)
-        active_cues = [
-            c for c in self._project.cues
-            if c.startMs <= self._position_ms <= c.endMs and c.text.strip()
-        ]
+        active_cues = sorted(
+            [
+                c for c in self._project.cues
+                if c.startMs <= self._position_ms <= c.endMs and c.text.strip()
+            ],
+            key=lambda c: (c.track, c.startMs),
+        )
         for cue in active_cues:
             style = self._project.get_style(cue.styleId)
-            self._paint_cue(painter, target_rect, geom.out_w, geom.out_h, cue, style)
+            cap_rect = self._paint_cue(painter, target_rect, geom.out_w, geom.out_h, cue, style)
+            if not cap_rect.isEmpty():
+                self._rendered_captions.append((cap_rect, cue.id, style.id))
+                if self._selected_caption_cue_id == cue.id or self._last_caption_rect.isEmpty():
+                    self._last_caption_rect = cap_rect
+                    self._last_caption_style_id = style.id
+
+        # Magnetic center alignment guide while dragging caption
+        if self._snapped_center_x and self._drag_mode == "move":
+            painter.save()
+            painter.setPen(QPen(QColor(UI_ACCENT), 1.3, Qt.PenStyle.DashLine))
+            cx_line = target_rect.center().x()
+            painter.drawLine(QPointF(cx_line, target_rect.top()), QPointF(cx_line, target_rect.bottom()))
+            painter.restore()
+
+        # Draw CapCut/Canva-style selection bounding box & 4 corner resize handles when selected
+        if self._caption_selected and not self._last_caption_rect.isEmpty():
+            painter.save()
+            sel_rect = self._last_caption_rect
+            painter.setPen(QPen(QColor(UI_ACCENT), 1.6, Qt.PenStyle.DashLine))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawRoundedRect(sel_rect, 6, 6)
+            painter.setPen(QPen(QColor(UI_ACCENT), 2.0))
+            painter.setBrush(QColor("#FFFFFF"))
+            for pt in self._caption_corners():
+                painter.drawEllipse(pt, 5.5, 5.5)
+            painter.restore()
 
         painter.restore()
+
+        # Optional 9:16 Reels / Shorts / TikTok safe-zone overlay guide
+        if geom.aspect_mode == "9:16" and self._safe_zone_enabled:
+            painter.save()
+            # Top UI bar (~10%), Bottom caption/controls (~20%), Right action buttons (~14%)
+            safe_rect = QRectF(
+                target_rect.left() + target_rect.width() * 0.05,
+                target_rect.top() + target_rect.height() * 0.10,
+                target_rect.width() * 0.80,
+                target_rect.height() * 0.69,
+            )
+            pen = QPen(QColor(255, 255, 255, 160), 1.3, Qt.PenStyle.DashLine)
+            painter.setPen(pen)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawRoundedRect(safe_rect, 8, 8)
+            painter.setFont(QFont("Nirmala UI", 8, QFont.Weight.DemiBold))
+            painter.setPen(QColor(255, 255, 255, 190))
+            painter.drawText(safe_rect.adjusted(6, 4, -6, -4), Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft, "Reels / Shorts Safe Zone")
+            painter.restore()
 
         # Crisp frame border (copper highlight in 9:16 crop preview mode)
         border_col = QColor(UI_ACCENT) if geom.aspect_mode == "9:16" else QColor("#383D45")
@@ -256,45 +472,58 @@ class VideoCanvas(QWidget):
         out_h: int,
         cue: Cue,
         style: StylePreset,
-    ) -> None:
+    ) -> QRectF:
         scale_y = rect.height() / 1080.0
         font_px = max(13, int(round(style.fontSize * scale_y)))
         font = QFont(style.fontFamily)
         font.setPixelSize(font_px)
         font.setBold(bool(style.bold))
+        font.setItalic(bool(style.italic))
+        font.setUnderline(bool(style.underline))
         painter.setFont(font)
         fm = QFontMetricsF(font)
 
         max_chars = 22 if out_w < out_h else 36
         lines = wrap_cue_lines(cue.text, max_chars_per_line=max_chars, max_lines=style.maxLines)
         if not lines:
-            return
+            return QRectF()
 
         line_h = fm.height() * 1.18
         total_h = line_h * len(lines)
+        max_line_w = max(fm.horizontalAdvance(ln) for ln in lines)
         margin_v = max(12.0, style.marginV * scale_y)
 
-        if style.placement == "top":
-            top_y = rect.top() + margin_v
-        elif style.placement == "middle":
-            top_y = rect.center().y() - total_h / 2.0
+        if cue.posXNorm is not None and cue.posYNorm is not None:
+            center_x = rect.left() + rect.width() * max(0.05, min(0.95, cue.posXNorm))
+            center_y = rect.top() + rect.height() * max(0.05, min(0.95, cue.posYNorm))
+            top_y = center_y - total_h / 2.0
+        elif style.posXNorm is not None and style.posYNorm is not None:
+            center_x = rect.left() + rect.width() * max(0.05, min(0.95, style.posXNorm))
+            center_y = rect.top() + rect.height() * max(0.05, min(0.95, style.posYNorm))
+            top_y = center_y - total_h / 2.0 - (cue.track * (total_h + 14.0))
         else:
-            top_y = rect.bottom() - margin_v - total_h
+            center_x = rect.center().x()
+            if style.placement == "top":
+                top_y = rect.top() + margin_v + (cue.track * (total_h + 14.0))
+            elif style.placement == "middle":
+                top_y = rect.center().y() - total_h / 2.0 - (cue.track * (total_h + 14.0))
+            else:
+                top_y = rect.bottom() - margin_v - total_h - (cue.track * (total_h + 14.0))
+
+        pad_x = max(10.0, font_px * 0.42)
+        pad_y = max(6.0, font_px * 0.22)
+        box_rect = QRectF(
+            center_x - max_line_w / 2.0 - pad_x,
+            top_y - pad_y,
+            max_line_w + 2 * pad_x,
+            total_h + 2 * pad_y,
+        )
 
         # Optional translucent background box (used by Clean Sinhala preset)
         if style.backgroundBox:
-            max_line_w = max(fm.horizontalAdvance(ln) for ln in lines)
-            pad_x = max(10.0, font_px * 0.45)
-            pad_y = max(6.0, font_px * 0.22)
-            bg_rect = QRectF(
-                rect.center().x() - max_line_w / 2.0 - pad_x,
-                top_y - pad_y,
-                max_line_w + 2 * pad_x,
-                total_h + 2 * pad_y,
-            )
             painter.setBrush(_qcolor_from_hex(style.backgroundColor, "#B817191C"))
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.drawRoundedRect(bg_rect, 8, 8)
+            painter.drawRoundedRect(box_rect, 8, 8)
 
         fill_col = _qcolor_from_hex(style.fillColor, "#FFFFFF")
         outline_col = _qcolor_from_hex(style.outlineColor, "#111317")
@@ -320,7 +549,7 @@ class VideoCanvas(QWidget):
         for row_i, line in enumerate(lines):
             baseline_y = top_y + row_i * line_h + fm.ascent()
             line_w = fm.horizontalAdvance(line)
-            start_x = rect.center().x() - line_w / 2.0
+            start_x = center_x - line_w / 2.0
 
             if not can_highlight or active_idx is None:
                 self._draw_outlined_text(painter, start_x, baseline_y, line, fill_col, outline_col, outline_r, style.backgroundBox)
@@ -336,6 +565,8 @@ class VideoCanvas(QWidget):
                 self._draw_outlined_text(painter, x_pos, baseline_y, tok, col, outline_col, outline_r, style.backgroundBox)
                 x_pos += fm.horizontalAdvance(tok) + space_w
                 word_cursor += 1
+
+        return box_rect
 
     @staticmethod
     def _draw_outlined_text(
@@ -367,6 +598,7 @@ class PreviewWidget(QWidget):
 
     position_changed = Signal(int)  # ms
     file_dropped = Signal(str)
+    preview_dragging = Signal()
     canvas_changed = Signal()
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
@@ -375,6 +607,8 @@ class PreviewWidget(QWidget):
         self._storage: Optional[ProjectStorage] = None
         self._duration_ms: int = 0
         self._master_volume: float = 0.85
+        self._muted: bool = False
+        self._is_dark: bool = True
         self._slider_dragging: bool = False
 
         # Primary video player (Qt Multimedia)
@@ -407,6 +641,8 @@ class PreviewWidget(QWidget):
         self.canvas = VideoCanvas(self)
         self.canvas.file_dropped.connect(self.file_dropped.emit)
         self.canvas.clicked_canvas.connect(self.toggle_play_pause)
+        self.canvas.style_dragging.connect(self.preview_dragging.emit)
+        self.canvas.style_changed.connect(self.canvas_changed.emit)
         layout.addWidget(self.canvas, 1)
 
         # Seek bar
@@ -415,7 +651,7 @@ class PreviewWidget(QWidget):
         self.time_lbl.setMinimumWidth(118)
         seek_row.addWidget(self.time_lbl)
 
-        self.seek_slider = QSlider(Qt.Orientation.Horizontal)
+        self.seek_slider = SmoothSlider(Qt.Orientation.Horizontal)
         self.seek_slider.setRange(0, 0)
         self.seek_slider.sliderPressed.connect(self._on_slider_pressed)
         self.seek_slider.sliderReleased.connect(self._on_slider_released)
@@ -461,19 +697,35 @@ class PreviewWidget(QWidget):
 
         self.crop_lbl = QLabel("Crop X:")
         ctrl.addWidget(self.crop_lbl)
-        self.crop_slider = QSlider(Qt.Orientation.Horizontal)
+        self.crop_slider = SmoothSlider(Qt.Orientation.Horizontal)
         self.crop_slider.setRange(0, 100)
         self.crop_slider.setValue(50)
         self.crop_slider.setMinimumWidth(60)
         self.crop_slider.setMaximumWidth(96)
         self.crop_slider.valueChanged.connect(self._on_crop_changed)
         ctrl.addWidget(self.crop_slider)
+
+        self.btn_safe_zone = QPushButton("Safe")
+        self.btn_safe_zone.setObjectName("CompactButton")
+        self.btn_safe_zone.setCheckable(True)
+        self.btn_safe_zone.setToolTip("Toggle 9:16 Reels / Shorts / TikTok safe-zone guide")
+        self.btn_safe_zone.setIconSize(QSize(14, 14))
+        self.btn_safe_zone.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_safe_zone.toggled.connect(self.canvas.set_safe_zone_enabled)
+        ctrl.addWidget(self.btn_safe_zone)
         self._update_crop_visibility(False)
 
         ctrl.addStretch()
-        self.vol_icon_lbl = QLabel()
-        ctrl.addWidget(self.vol_icon_lbl)
-        self.vol_slider = QSlider(Qt.Orientation.Horizontal)
+        self.btn_mute = QPushButton("")
+        self.btn_mute.setObjectName("CompactButton")
+        self.btn_mute.setFixedWidth(30)
+        self.btn_mute.setToolTip("Mute / Unmute (M)")
+        self.btn_mute.setIconSize(QSize(15, 15))
+        self.btn_mute.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_mute.clicked.connect(self.toggle_mute)
+        ctrl.addWidget(self.btn_mute)
+
+        self.vol_slider = SmoothSlider(Qt.Orientation.Horizontal)
         self.vol_slider.setRange(0, 100)
         self.vol_slider.setValue(int(self._master_volume * 100))
         self.vol_slider.setMinimumWidth(56)
@@ -483,17 +735,25 @@ class PreviewWidget(QWidget):
 
         layout.addLayout(ctrl)
 
+    def toggle_mute(self) -> None:
+        self._muted = not self._muted
+        self._audio_out.setVolume(0.0 if self._muted else self._master_volume)
+        self.apply_theme_icons(self._is_dark)
+
     def apply_theme_icons(self, is_dark: bool) -> None:
+        self._is_dark = is_dark
         fg = DARK_TEXT if is_dark else LIGHT_TEXT
         self.btn_back.setIcon(svg_icon("rewind", fg, 14))
         self.btn_fwd.setIcon(svg_icon("forward", fg, 14))
         playing = self._player.playbackState() == QMediaPlayer.PlaybackState.PlayingState
         self.btn_play.setIcon(svg_icon("pause" if playing else "play", "#FFFFFF", 15))
-        self.vol_icon_lbl.setPixmap(svg_icon("volume", fg, 16).pixmap(16, 16))
+        self.btn_safe_zone.setIcon(svg_icon("safe_zone", fg, 14))
+        self.btn_mute.setIcon(svg_icon("mute" if self._muted else "volume", fg, 15))
 
     def _update_crop_visibility(self, visible: bool) -> None:
         self.crop_lbl.setVisible(visible)
         self.crop_slider.setVisible(visible)
+        self.btn_safe_zone.setVisible(visible)
 
     def bind_project(self, project: Project, storage: ProjectStorage) -> None:
         self.stop_all()
@@ -614,6 +874,7 @@ class PreviewWidget(QWidget):
 
     def _on_playback_state(self, state: QMediaPlayer.PlaybackState) -> None:
         playing = state == QMediaPlayer.PlaybackState.PlayingState
+        self.canvas.set_playing(playing)
         self.btn_play.setText("Pause" if playing else "Play")
         self.btn_play.setIcon(svg_icon("pause" if playing else "play", "#FFFFFF", 15))
         if not playing:
@@ -673,7 +934,9 @@ class PreviewWidget(QWidget):
             return
         self._project.canvas.cropXNorm = max(0.0, min(1.0, val / 100.0))
         self.canvas.update()
-        self.canvas_changed.emit()
+        self.preview_dragging.emit()
 
     def _update_time_label(self, pos_ms: int) -> None:
-        self.time_lbl.setText(f"{format_timecode(pos_ms)} / {format_timecode(self._duration_ms)}")
+        text = f"{format_timecode(pos_ms)} / {format_timecode(self._duration_ms)}"
+        if self.time_lbl.text() != text:
+            self.time_lbl.setText(text)

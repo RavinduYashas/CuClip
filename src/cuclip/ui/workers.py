@@ -8,9 +8,12 @@ from typing import List, Optional
 
 from PySide6.QtCore import QThread, Signal
 
+from cuclip.media.probe import check_environment
+from cuclip.media.thumbnails import extract_video_thumbnails
 from cuclip.media.waveform import compute_waveform_peaks
 from cuclip.project.models import Project
 from cuclip.project.storage import ProjectStorage
+from cuclip.project.user_store import UserStore
 from cuclip.rendering.exporter import ExportCancelled, ExportOptions, VideoExporter
 from cuclip.transcription.engine import TranscriptionCancelled, TranscriptionEngine
 from cuclip.voice.espeak_engine import EspeakEngine
@@ -187,6 +190,32 @@ class WaveformWorker(QThread):
     def run(self) -> None:
         peaks = compute_waveform_peaks(self.audio_path, bins=self.bins)
         self.finished_ok.emit(self.key, peaks)
+
+
+class ThumbnailWorker(QThread):
+    finished_ok = Signal(list)  # list[bytes] JPEG frames
+
+    def __init__(self, media_path: Path, duration_ms: int, count: int = 14, parent=None) -> None:
+        super().__init__(parent)
+        self.media_path = media_path
+        self.duration_ms = duration_ms
+        self.count = count
+
+    def run(self) -> None:
+        thumbs = extract_video_thumbnails(self.media_path, self.duration_ms, count=self.count)
+        self.finished_ok.emit(thumbs)
+
+
+class EnvCheckWorker(QThread):
+    finished_ok = Signal(object)  # EnvironmentReport
+
+    def __init__(self, user_store: UserStore, parent=None) -> None:
+        super().__init__(parent)
+        self.user_store = user_store
+
+    def run(self) -> None:
+        report = check_environment(self.user_store)
+        self.finished_ok.emit(report)
 
 
 class ExportWorker(QThread):

@@ -82,6 +82,96 @@ def shift_overlapping_clips(project: Project, anchor_clip_id: str, gap_ms: int =
             cursor_end = clip.endMs + gap_ms
 
 
+def find_free_caption_track(
+    project: Project,
+    start_ms: int,
+    end_ms: int,
+    exclude_cue_id: Optional[str] = None,
+    preferred_track: int = 0,
+) -> int:
+    """Return preferred_track if free in [start_ms, end_ms), else the lowest non-overlapping caption lane."""
+    s = max(0, int(start_ms))
+    e = max(s + 50, int(end_ms))
+    pref = max(0, int(preferred_track))
+
+    def _lane_free(lane: int) -> bool:
+        for other in project.cues:
+            if exclude_cue_id and other.id == exclude_cue_id:
+                continue
+            if other.track != lane:
+                continue
+            if s < other.endMs and e > other.startMs:
+                return False
+        return True
+
+    if _lane_free(pref):
+        return pref
+    lane = 0
+    while not _lane_free(lane):
+        lane += 1
+    return lane
+
+
+def pack_overlapping_cues(project: Project) -> int:
+    """Resolve any same-track overlaps by moving colliding cues to the lowest free row below.
+
+    Preserves non-overlapping cues on their existing rows before placing colliding cues.
+    Returns the total number of caption rows in use (>= 1).
+    """
+    occupied: Dict[int, List[tuple[int, int]]] = {}
+    colliding: List[Cue] = []
+    for cue in sorted(project.cues, key=lambda c: (c.track, c.startMs, c.endMs)):
+        lane = max(0, int(cue.track))
+        if any(cue.startMs < oe and cue.endMs > os_ for os_, oe in occupied.get(lane, [])):
+            colliding.append(cue)
+        else:
+            cue.track = lane
+            occupied.setdefault(lane, []).append((cue.startMs, cue.endMs))
+
+    for cue in colliding:
+        lane = max(0, int(cue.track))
+        while any(cue.startMs < oe and cue.endMs > os_ for os_, oe in occupied.get(lane, [])):
+            lane += 1
+        cue.track = lane
+        occupied.setdefault(lane, []).append((cue.startMs, cue.endMs))
+
+    return max(1, (max(occupied.keys()) + 1) if occupied else 1)
+
+
+def move_cue(
+    project: Project,
+    cue_id: str,
+    new_start_ms: int,
+    new_track: Optional[int] = None,
+    auto_avoid_overlap: bool = False,
+) -> bool:
+    """Move a caption horizontally in time and/or vertically to another caption row."""
+    cue = project.get_cue(cue_id)
+    if cue is None:
+        return False
+    dur = max(100, cue.endMs - cue.startMs)
+    s = max(0, int(new_start_ms))
+    if project.sourceDurationMs > 0:
+        s = min(s, max(0, project.sourceDurationMs - dur))
+    delta = s - cue.startMs
+    target_track = max(0, int(new_track)) if new_track is not None else cue.track
+    if auto_avoid_overlap:
+        target_track = find_free_caption_track(project, s, s + dur, exclude_cue_id=cue.id, preferred_track=target_track)
+
+    if delta == 0 and target_track == cue.track:
+        return False
+
+    cue.startMs = s
+    cue.endMs = s + dur
+    cue.track = target_track
+    for w in cue.words:
+        w.startMs = max(cue.startMs, w.startMs + delta)
+        w.endMs = max(w.startMs, w.endMs + delta)
+    cue.clamp_words()
+    project.sort_tracks()
+    return True
+
+
 def resize_cue(project: Project, cue_id: str, new_start_ms: int, new_end_ms: int) -> bool:
     """Adjust cue start/end handles and clamp word timestamps strictly inside cue bounds."""
     cue = project.get_cue(cue_id)
@@ -141,6 +231,9 @@ def split_cue(project: Project, cue_id: str, split_ms: Optional[int] = None) -> 
         styleId=cue.styleId,
         linkedVoiceId=cue.linkedVoiceId,
         alignmentValid=bool(right_words),
+        track=cue.track,
+        posXNorm=cue.posXNorm,
+        posYNorm=cue.posYNorm,
     )
     cue.endMs = split_time
     cue.text = left_text

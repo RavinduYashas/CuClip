@@ -44,6 +44,8 @@ class StylePreset:
     fontFamily: str = "Nirmala UI"
     fontSize: int = 54
     bold: bool = True
+    italic: bool = False
+    underline: bool = False
     fillColor: str = "#FFFFFF"
     outlineColor: str = "#111317"
     outlineWidth: float = 3.5
@@ -52,6 +54,8 @@ class StylePreset:
     backgroundColor: str = "#B017191C"
     placement: str = "bottom"  # bottom | middle | top
     marginV: int = 64
+    posXNorm: Optional[float] = None  # custom on-canvas drag X center [0.08..0.92]
+    posYNorm: Optional[float] = None  # custom on-canvas drag Y center [0.08..0.92]
     wordHighlight: bool = True
     maxLines: int = 2
     builtin: bool = False
@@ -61,12 +65,16 @@ class StylePreset:
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "StylePreset":
+        px = data.get("posXNorm")
+        py = data.get("posYNorm")
         return cls(
             id=str(data.get("id", new_id("style"))),
             name=str(data.get("name", "Custom")),
             fontFamily=str(data.get("fontFamily", "Nirmala UI")),
             fontSize=int(data.get("fontSize", 54)),
             bold=bool(data.get("bold", True)),
+            italic=bool(data.get("italic", False)),
+            underline=bool(data.get("underline", False)),
             fillColor=str(data.get("fillColor", "#FFFFFF")),
             outlineColor=str(data.get("outlineColor", "#111317")),
             outlineWidth=float(data.get("outlineWidth", 3.5)),
@@ -75,6 +83,8 @@ class StylePreset:
             backgroundColor=str(data.get("backgroundColor", "#B017191C")),
             placement=str(data.get("placement", "bottom")),
             marginV=int(data.get("marginV", 64)),
+            posXNorm=float(px) if px is not None else None,
+            posYNorm=float(py) if py is not None else None,
             wordHighlight=bool(data.get("wordHighlight", True)),
             maxLines=int(data.get("maxLines", 2)),
             builtin=bool(data.get("builtin", False)),
@@ -132,11 +142,15 @@ class Cue:
     styleId: str = "gaming_pop"
     linkedVoiceId: Optional[str] = None
     alignmentValid: bool = True
+    track: int = 0  # 0 = Captions, 1 = Captions 2, 2 = Captions 3, ...
+    posXNorm: Optional[float] = None  # optional per-cue canvas X center [0.08..0.92]
+    posYNorm: Optional[float] = None  # optional per-cue canvas Y center [0.08..0.92]
 
     def clamp_words(self) -> None:
         """Keep all word times inside their cue bounds."""
         self.startMs = max(0, int(self.startMs))
         self.endMs = max(self.startMs + 50, int(self.endMs))
+        self.track = max(0, int(self.track))
         for w in self.words:
             w.startMs = max(self.startMs, min(int(w.startMs), self.endMs))
             w.endMs = max(w.startMs, min(int(w.endMs), self.endMs))
@@ -151,10 +165,15 @@ class Cue:
             "styleId": self.styleId,
             "linkedVoiceId": self.linkedVoiceId,
             "alignmentValid": bool(self.alignmentValid),
+            "track": max(0, int(self.track)),
+            "posXNorm": self.posXNorm,
+            "posYNorm": self.posYNorm,
         }
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "Cue":
+        px = data.get("posXNorm")
+        py = data.get("posYNorm")
         cue = cls(
             id=str(data.get("id", new_id("cue"))),
             startMs=int(data.get("startMs", 0)),
@@ -164,6 +183,9 @@ class Cue:
             styleId=str(data.get("styleId", "gaming_pop")),
             linkedVoiceId=data.get("linkedVoiceId"),
             alignmentValid=bool(data.get("alignmentValid", True)),
+            track=max(0, int(data.get("track", 0))),
+            posXNorm=float(px) if px is not None else None,
+            posYNorm=float(py) if py is not None else None,
         )
         cue.clamp_words()
         return cue

@@ -140,6 +140,37 @@ _SVG_PATHS: Dict[str, str] = {
         '<path d="M12 3l1.8 4.4L18 9.2l-4.2 1.8L12 15.4l-1.8-4.4L6 9.2l4.2-1.8z"/>'
         '<path d="M18.5 14.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/>'
     ),
+    "undo": (
+        '<path d="M9 14L4 9l5-5"/>'
+        '<path d="M20 20v-7a4 4 0 0 0-4-4H4"/>'
+    ),
+    "redo": (
+        '<path d="M15 14l5-5-5-5"/>'
+        '<path d="M4 20v-7a4 4 0 0 1 4-4h12"/>'
+    ),
+    "scissors": (
+        '<circle cx="6" cy="6" r="3"/>'
+        '<circle cx="6" cy="18" r="3"/>'
+        '<line x1="20" y1="4" x2="8.12" y2="15.88"/>'
+        '<line x1="14.47" y1="14.48" x2="20" y2="20"/>'
+        '<line x1="8.12" y1="8.12" x2="12" y2="12"/>'
+    ),
+    "safe_zone": (
+        '<rect x="6" y="2.5" width="12" height="19" rx="2.5"/>'
+        '<rect x="8.5" y="5.5" width="7" height="11" rx="1" stroke-dasharray="2 2"/>'
+    ),
+    "mute": (
+        '<polygon points="4,9 9,9 14,5 14,19 9,15 4,15"/>'
+        '<line x1="17" y1="9" x2="22" y2="15"/>'
+        '<line x1="22" y1="9" x2="17" y2="15"/>'
+    ),
+    "check": (
+        '<polyline points="20,6 9,17 4,12"/>'
+    ),
+    "clock": (
+        '<circle cx="12" cy="12" r="9"/>'
+        '<polyline points="12,7 12,12 15.5,14"/>'
+    ),
 }
 
 
