@@ -386,13 +386,23 @@ class TimelineCanvas(QWidget):
     def _paint_effects_track(self, p: QPainter, ty: float, is_dark: bool) -> None:
         assert self._project is not None
         p.setFont(QFont("Nirmala UI", 8, QFont.Weight.DemiBold))
+        palette = {
+            "icon": ("#6B4C35", "#7F5C41"),
+            "zoom": ("#4C446B", "#5D5382"),
+            "pop": ("#3B5278", "#4A6694"),
+            "shake": ("#7A3B4E", "#91475E"),
+            "flash": ("#7A652E", "#947B38"),
+            "drift": ("#2F5E5B", "#3B7571"),
+            "vignette": ("#3C3F4D", "#4C5063"),
+        }
         for fx in self._project.effects:
             x0 = self._ms_to_x(fx.startMs)
             x1 = self._ms_to_x(fx.endMs)
             rect = QRectF(x0, ty + 3, max(14.0, x1 - x0), self.TRACK_H - 6)
             selected = fx.id == self._selected_effect_id
             hovered = fx.id == self._hover_id
-            base_col = QColor(UI_ACCENT if selected else ("#7A583E" if (fx.kind == "icon" and hovered) else ("#6B4C35" if fx.kind == "icon" else ("#5B5280" if hovered else "#4C446B"))))
+            norm_hex, hov_hex = palette.get(fx.kind, ("#4C446B", "#5D5382"))
+            base_col = QColor(UI_ACCENT if selected else (hov_hex if hovered else norm_hex))
             p.setBrush(base_col)
             p.setPen(QPen(QColor("#FFFFFF" if selected else (UI_ACCENT if hovered else "#8A6D55")), 1.2))
             p.drawRoundedRect(rect, 7, 7)

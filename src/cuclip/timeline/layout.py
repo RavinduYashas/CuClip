@@ -91,21 +91,31 @@ class ZoomRenderState:
     focus_y_norm: float  # 0.0..1.0
 
 
+@dataclass(frozen=True)
+class EffectVisualState:
+    flash_alpha: float = 0.0  # 0.0..0.85
+    vignette_alpha: float = 0.0  # 0.0..0.80
+
+
 def compute_zoom_pop_at(effects: Sequence[EffectItem], t_ms: int) -> ZoomRenderState:
-    """Compute active video zoom/pop scale factor and focal point at timestamp t_ms."""
+    """Compute active video zoom/pop/drift/shake scale factor and focal point at timestamp t_ms."""
     best_scale = 1.0
     focus_x = 0.5
     focus_y = 0.5
 
     for fx in effects:
-        if fx.kind not in ("zoom", "pop"):
+        if fx.kind not in ("zoom", "pop", "drift", "shake"):
             continue
         if not (fx.startMs <= t_ms <= fx.endMs) or fx.endMs <= fx.startMs:
             continue
 
         dur = float(fx.endMs - fx.startMs)
         u = max(0.0, min(1.0, (t_ms - fx.startMs) / dur))
-        strength = max(1.02, min(2.0, float(fx.settings.get("strength", 1.22 if fx.kind == "zoom" else 1.15))))
+        t_sec = t_ms / 1000.0
+        default_str = {"zoom": 1.22, "pop": 1.16, "drift": 1.14, "shake": 1.10}.get(fx.kind, 1.20)
+        strength = max(1.02, min(2.0, float(fx.settings.get("strength", default_str))))
+        fx_x = max(0.1, min(0.9, float(fx.settings.get("xNorm", 0.5))))
+        fx_y = max(0.1, min(0.9, float(fx.settings.get("yNorm", 0.5))))
 
         if fx.kind == "zoom":
             # Smooth ease-in (20%), hold (60%), ease-out (20%)
@@ -116,6 +126,17 @@ def compute_zoom_pop_at(effects: Sequence[EffectItem], t_ms: int) -> ZoomRenderS
             else:
                 env = 1.0
             scale = 1.0 + (strength - 1.0) * env
+        elif fx.kind == "drift":
+            # Gentle continuous cinematic Ken Burns push-in
+            env = 0.5 - 0.5 * math.cos(math.pi * u)
+            scale = 1.0 + (strength - 1.0) * env
+        elif fx.kind == "shake":
+            # Impact camera shake with damped overscan
+            decay = (1.0 - u) ** 1.2
+            scale = max(1.06, 1.0 + (strength - 1.0) * (0.65 + 0.35 * decay))
+            amp = min(0.42, 0.22 + (strength - 1.05) * 0.65) * decay
+            fx_x = max(0.05, min(0.95, 0.5 + amp * math.sin(2.0 * math.pi * 16.0 * t_sec)))
+            fx_y = max(0.05, min(0.95, 0.5 + amp * math.cos(2.0 * math.pi * 19.0 * t_sec)))
         else:
             # Snappy pop curve: fast punch up then settle back
             env = math.sin(math.pi * u) ** 0.7
@@ -123,10 +144,38 @@ def compute_zoom_pop_at(effects: Sequence[EffectItem], t_ms: int) -> ZoomRenderS
 
         if scale > best_scale:
             best_scale = scale
-            focus_x = max(0.1, min(0.9, float(fx.settings.get("xNorm", 0.5))))
-            focus_y = max(0.1, min(0.9, float(fx.settings.get("yNorm", 0.5))))
+            focus_x = fx_x
+            focus_y = fx_y
 
     return ZoomRenderState(scale=best_scale, focus_x_norm=focus_x, focus_y_norm=focus_y)
+
+
+def compute_visual_fx_at(effects: Sequence[EffectItem], t_ms: int) -> EffectVisualState:
+    """Compute active flash burst and focus vignette overlay intensities at timestamp t_ms."""
+    flash_a = 0.0
+    vig_a = 0.0
+
+    for fx in effects:
+        if fx.kind not in ("flash", "vignette"):
+            continue
+        if not (fx.startMs <= t_ms <= fx.endMs) or fx.endMs <= fx.startMs:
+            continue
+        dur = float(fx.endMs - fx.startMs)
+        u = max(0.0, min(1.0, (t_ms - fx.startMs) / dur))
+        # Map strength [1.05..1.85] -> intensity [0.35..0.85]
+        raw_str = float(fx.settings.get("strength", 1.35))
+        intensity = max(0.25, min(0.85, (raw_str - 0.85) * 0.9))
+
+        if fx.kind == "flash":
+            # Crisp peak right near start then exponential decay
+            env = (1.0 - u) ** 2.2
+            flash_a = max(flash_a, intensity * env)
+        elif fx.kind == "vignette":
+            # Smooth fade-in and fade-out spotlight
+            env = math.sin(math.pi * u) ** 0.45
+            vig_a = max(vig_a, intensity * env)
+
+    return EffectVisualState(flash_alpha=flash_a, vignette_alpha=vig_a)
 
 
 @dataclass(frozen=True)

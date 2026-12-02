@@ -6,7 +6,19 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QColor, QDragEnterEvent, QDropEvent, QFont, QFontMetricsF, QImage, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import (
+    QColor,
+    QDragEnterEvent,
+    QDropEvent,
+    QFont,
+    QFontMetricsF,
+    QImage,
+    QPainter,
+    QPainterPath,
+    QPen,
+    QPixmap,
+    QRadialGradient,
+)
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer, QVideoFrame, QVideoSink
 from PySide6.QtWidgets import (
     QComboBox,
@@ -27,6 +39,7 @@ from cuclip.timeline.layout import (
     compute_canvas_geometry,
     compute_game_gain_at,
     compute_icon_state_at,
+    compute_visual_fx_at,
     compute_zoom_pop_at,
 )
 from cuclip.transcription.alignment import tokenize_words, wrap_cue_lines
@@ -81,14 +94,16 @@ class VideoCanvas(QWidget):
         self._safe_zone_enabled: bool = False
         self._icon_cache: Dict[str, QPixmap] = {}
 
-        # Direct on-canvas caption manipulation state (CapCut / Canva style)
+        # Direct on-canvas caption & icon manipulation state (CapCut / Canva style)
         self._caption_selected: bool = False
         self._selected_caption_cue_id: Optional[str] = None
         self._rendered_captions: List[tuple[QRectF, str, str]] = []  # (rect, cue_id, style_id)
+        self._rendered_icons: List[tuple[QRectF, str]] = []  # (rect, effect_id)
+        self._selected_icon_fx_id: Optional[str] = None
         self._last_video_rect: QRectF = QRectF()
         self._last_caption_rect: QRectF = QRectF()
         self._last_caption_style_id: Optional[str] = None
-        self._drag_mode: Optional[str] = None  # "move" | "resize"
+        self._drag_mode: Optional[str] = None  # "move" | "resize" | "icon_move"
         self._drag_per_cue: bool = False
         self._drag_start_pos: QPointF = QPointF()
         self._drag_orig_x_norm: float = 0.5
@@ -223,9 +238,26 @@ class VideoCanvas(QWidget):
                     event.accept()
                     return
 
-            if self._caption_selected:
+            # Check sticker icon overlays for direct on-canvas drag-to-move
+            for ic_rect, fx_id in reversed(self._rendered_icons):
+                if ic_rect.adjusted(-6, -6, 6, 6).contains(pos):
+                    fx = self._project.get_effect(fx_id)
+                    if fx is not None:
+                        self._caption_selected = False
+                        self._selected_caption_cue_id = None
+                        self._selected_icon_fx_id = fx_id
+                        self._drag_mode = "icon_move"
+                        self._drag_start_pos = pos
+                        self._drag_orig_x_norm = float(fx.settings.get("xNorm", 0.82))
+                        self._drag_orig_y_norm = float(fx.settings.get("yNorm", 0.22))
+                        self.update()
+                        event.accept()
+                        return
+
+            if self._caption_selected or self._selected_icon_fx_id:
                 self._caption_selected = False
                 self._selected_caption_cue_id = None
+                self._selected_icon_fx_id = None
                 self.update()
                 event.accept()
                 return
@@ -241,17 +273,35 @@ class VideoCanvas(QWidget):
                 self.setCursor(Qt.CursorShape.SizeFDiagCursor)
             elif corner in (1, 2):
                 self.setCursor(Qt.CursorShape.SizeBDiagCursor)
-            elif any(r.adjusted(-6, -6, 6, 6).contains(pos) for r, _c, _s in self._rendered_captions):
+            elif any(r.adjusted(-6, -6, 6, 6).contains(pos) for r, _c, _s in self._rendered_captions) or any(
+                r.adjusted(-6, -6, 6, 6).contains(pos) for r, _fid in self._rendered_icons
+            ):
                 self.setCursor(Qt.CursorShape.SizeAllCursor)
             else:
                 self.setCursor(Qt.CursorShape.ArrowCursor)
             super().mouseMoveEvent(event)
             return
 
-        if self._project is None or not self._last_caption_style_id:
+        if self._project is None:
+            return
+        vr = self._last_video_rect
+
+        if self._drag_mode == "icon_move" and self._selected_icon_fx_id and vr.width() > 1 and vr.height() > 1:
+            fx = self._project.get_effect(self._selected_icon_fx_id)
+            if fx is not None:
+                dx_norm = (pos.x() - self._drag_start_pos.x()) / vr.width()
+                dy_norm = (pos.y() - self._drag_start_pos.y()) / vr.height()
+                nx = max(0.08, min(0.92, self._drag_orig_x_norm + dx_norm))
+                ny = max(0.08, min(0.92, self._drag_orig_y_norm + dy_norm))
+                fx.settings["xNorm"] = round(nx, 4)
+                fx.settings["yNorm"] = round(ny, 4)
+                self.update()
+                self.style_dragging.emit()
+            return
+
+        if not self._last_caption_style_id:
             return
         st = self._project.get_style(self._last_caption_style_id)
-        vr = self._last_video_rect
 
         if self._drag_mode == "move" and vr.width() > 1 and vr.height() > 1:
             dx_norm = (pos.x() - self._drag_start_pos.x()) / vr.width()
@@ -337,6 +387,7 @@ class VideoCanvas(QWidget):
         self._last_caption_rect = QRectF()
         self._last_caption_style_id = None
         self._rendered_captions = []
+        self._rendered_icons = []
 
         painter.save()
         painter.setClipRect(target_rect)
@@ -360,6 +411,21 @@ class VideoCanvas(QWidget):
             painter.setPen(QColor("#A7ADB7"))
             painter.drawText(target_rect, Qt.AlignmentFlag.AlignCenter, "Video loaded — press Play or Seek")
 
+        # Paint Focus Vignette & Flash Burst visual effects matching FFmpeg export
+        vfx = compute_visual_fx_at(self._project.effects, self._position_ms)
+        if vfx.vignette_alpha > 0.01:
+            painter.save()
+            rad = max(target_rect.width(), target_rect.height()) * 0.68
+            grad = QRadialGradient(target_rect.center(), rad)
+            grad.setColorAt(0.35, QColor(0, 0, 0, 0))
+            grad.setColorAt(1.0, QColor(0, 0, 0, int(min(220, round(255 * vfx.vignette_alpha)))))
+            painter.fillRect(target_rect, grad)
+            painter.restore()
+        if vfx.flash_alpha > 0.01:
+            painter.save()
+            painter.fillRect(target_rect, QColor(255, 250, 240, int(min(220, round(255 * vfx.flash_alpha)))))
+            painter.restore()
+
         # Paint active icon overlays using shared compute_icon_state_at()
         sx = disp_w / float(geom.out_w)
         sy = disp_h / float(geom.out_h)
@@ -374,6 +440,12 @@ class VideoCanvas(QWidget):
             painter.setOpacity(st.opacity)
             icon_rect = QRectF(dx + st.x * sx, dy + st.y * sy, st.width * sx, st.height * sy)
             painter.drawPixmap(icon_rect.toRect(), pm)
+            self._rendered_icons.append((icon_rect, fx.id))
+            if self._selected_icon_fx_id == fx.id:
+                painter.setOpacity(1.0)
+                painter.setPen(QPen(QColor(UI_ACCENT), 1.6, Qt.PenStyle.DashLine))
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.drawRoundedRect(icon_rect.adjusted(-3, -3, 3, 3), 8, 8)
             painter.restore()
 
         # Paint active subtitles using exact Sinhala-capable font & project StylePreset (independent of UI theme)

@@ -55,7 +55,7 @@ def _resolve_icon_asset(asset_ref: str, storage: Optional[ProjectStorage]) -> Op
 
 def _build_zoom_pop_expr(effects: List[EffectItem]) -> tuple[str, str, str]:
     """Build FFmpeg scale factor expression Z(t) and focal center (fx, fy) matching layout.compute_zoom_pop_at()."""
-    zp = [fx for fx in effects if fx.kind in ("zoom", "pop") and fx.endMs > fx.startMs]
+    zp = [fx for fx in effects if fx.kind in ("zoom", "pop", "drift", "shake") and fx.endMs > fx.startMs]
     if not zp:
         return "", "0.5", "0.5"
 
@@ -67,29 +67,68 @@ def _build_zoom_pop_expr(effects: List[EffectItem]) -> tuple[str, str, str]:
         s = fx.startMs / 1000.0
         e = fx.endMs / 1000.0
         d = max(0.05, e - s)
-        strength = max(1.02, min(2.0, float(fx.settings.get("strength", 1.22 if fx.kind == "zoom" else 1.15))))
+        default_str = {"zoom": 1.22, "pop": 1.16, "drift": 1.14, "shake": 1.10}.get(fx.kind, 1.20)
+        strength = max(1.02, min(2.0, float(fx.settings.get("strength", default_str))))
         delta = strength - 1.0
         u = f"((t-{s:.3f})/{d:.3f})"
+        x_norm = max(0.1, min(0.9, float(fx.settings.get("xNorm", 0.5))))
+        y_norm = max(0.1, min(0.9, float(fx.settings.get("yNorm", 0.5))))
+
         if fx.kind == "zoom":
             # Ease-in 0..0.2, hold 0.2..0.8, ease-out 0.8..1.0
             env = (
                 f"if(lt({u},0.2),(0.5-0.5*cos(PI*{u}/0.2)),"
                 f"if(gt({u},0.8),(0.5-0.5*cos(PI*(1-{u})/0.2)),1))"
             )
+            term = f"if(between(t,{s:.3f},{e:.3f}),1+{delta:.4f}*{env},1)"
+            fx_term = f"{x_norm:.3f}"
+            fy_term = f"{y_norm:.3f}"
+        elif fx.kind == "drift":
+            env = f"(0.5-0.5*cos(PI*{u}))"
+            term = f"if(between(t,{s:.3f},{e:.3f}),1+{delta:.4f}*{env},1)"
+            fx_term = f"{x_norm:.3f}"
+            fy_term = f"{y_norm:.3f}"
+        elif fx.kind == "shake":
+            decay = f"pow(max(0,1-{u}),1.2)"
+            sh_scale = max(1.06, 1.0 + delta)
+            term = f"if(between(t,{s:.3f},{e:.3f}),{sh_scale:.4f},1)"
+            amp = min(0.42, 0.22 + (strength - 1.05) * 0.65)
+            fx_term = f"clip(0.5+{amp:.3f}*sin(2*PI*16*t)*{decay},0.05,0.95)"
+            fy_term = f"clip(0.5+{amp:.3f}*cos(2*PI*19*t)*{decay},0.05,0.95)"
         else:
             env = f"pow(sin(PI*{u}),0.7)"
-        term = f"if(between(t,{s:.3f},{e:.3f}),1+{delta:.4f}*{env},1)"
-        scale_terms.append(term)
+            term = f"if(between(t,{s:.3f},{e:.3f}),1+{delta:.4f}*{env},1)"
+            fx_term = f"{x_norm:.3f}"
+            fy_term = f"{y_norm:.3f}"
 
-        x_norm = max(0.1, min(0.9, float(fx.settings.get("xNorm", 0.5))))
-        y_norm = max(0.1, min(0.9, float(fx.settings.get("yNorm", 0.5))))
-        fx_expr = f"if(between(t,{s:.3f},{e:.3f}),{x_norm:.3f},{fx_expr})"
-        fy_expr = f"if(between(t,{s:.3f},{e:.3f}),{y_norm:.3f},{fy_expr})"
+        scale_terms.append(term)
+        fx_expr = f"if(between(t,{s:.3f},{e:.3f}),{fx_term},{fx_expr})"
+        fy_expr = f"if(between(t,{s:.3f},{e:.3f}),{fy_term},{fy_expr})"
 
     expr = scale_terms[0]
     for nxt in scale_terms[1:]:
         expr = f"max({expr},{nxt})"
     return expr, fx_expr, fy_expr
+
+
+def _build_flash_brightness_expr(effects: List[EffectItem]) -> str:
+    """Build FFmpeg eq brightness expression for Flash Burst effects."""
+    flashes = [fx for fx in effects if fx.kind == "flash" and fx.endMs > fx.startMs]
+    if not flashes:
+        return ""
+    terms: List[str] = []
+    for fx in flashes:
+        s = fx.startMs / 1000.0
+        e = fx.endMs / 1000.0
+        d = max(0.05, e - s)
+        raw_str = float(fx.settings.get("strength", 1.35))
+        intensity = max(0.25, min(0.80, (raw_str - 0.85) * 0.9))
+        u = f"((t-{s:.3f})/{d:.3f})"
+        terms.append(f"if(between(t,{s:.3f},{e:.3f}),{intensity:.3f}*pow(max(0,1-{u}),2.2),0)")
+    expr = terms[0]
+    for nxt in terms[1:]:
+        expr = f"max({expr},{nxt})"
+    return expr
 
 
 @dataclass
@@ -205,11 +244,22 @@ class VideoExporter:
             else:
                 v_chain.append(f"scale={geom.out_w}:{geom.out_h}:flags=lanczos")
 
-            # Zoom/pop effects (exact curve matching Preview)
+            # Zoom/pop/drift/shake effects (exact curve matching Preview)
             z_expr, fx_expr, fy_expr = _build_zoom_pop_expr(project.effects)
             if z_expr:
                 v_chain.append(f"scale=w='trunc((iw*({z_expr}))/2)*2':h='trunc((ih*({z_expr}))/2)*2':eval=frame")
                 v_chain.append(f"crop={geom.out_w}:{geom.out_h}:'(iw-ow)*({fx_expr})':'(ih-oh)*({fy_expr})'")
+
+            # Flash Burst effects
+            flash_expr = _build_flash_brightness_expr(project.effects)
+            if flash_expr:
+                v_chain.append(f"eq=brightness='{flash_expr}':eval=frame")
+
+            # Focus Vignette effects
+            vigs = [fx for fx in project.effects if fx.kind == "vignette" and fx.endMs > fx.startMs]
+            if vigs:
+                vig_cond = "+".join(f"between(t,{fx.startMs / 1000.0:.3f},{fx.endMs / 1000.0:.3f})" for fx in vigs)
+                v_chain.append(f"vignette=angle=PI/3.4:enable='{vig_cond}'")
 
             v_chain.append("format=yuv420p")
             cur_v = "vbase"

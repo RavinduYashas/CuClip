@@ -150,3 +150,70 @@ def test_multi_row_captions_stacking_and_ass_layers() -> None:
     ass = generate_ass(reloaded, 1080, 1920)
     assert "Dialogue: 1," in ass
     assert r"{\an5\pos(540,480)}" in ass
+
+
+def test_auto_effects_auto_icons_and_pro_fx_math(tmp_path) -> None:
+    from cuclip.brand import OVERLAY_ICON_META, ensure_overlay_icons
+    from cuclip.rendering.exporter import _build_flash_brightness_expr, _build_zoom_pop_expr
+    from cuclip.timeline.auto_fx import auto_add_effects, auto_add_icons, clear_auto_effects
+    from cuclip.timeline.layout import compute_visual_fx_at, compute_zoom_pop_at
+
+    # 1. All 32 glossy 3D Fluent glass sticker icons generate cleanly
+    icons = ensure_overlay_icons(tmp_path / "icons")
+    assert len(icons) == len(OVERLAY_ICON_META) >= 32
+    assert all(p.exists() and p.stat().st_size > 200 for p in icons.values())
+
+    # 2. Meaning-only Auto Add Icons: never spams unrelated icons on non-matching cues
+    unrelated = Project(sourceDurationMs=10_000)
+    unrelated.cues = [Cue(id="u1", startMs=1000, endMs=3000, text="The quiet grey stone sits calmly")]
+    assert auto_add_icons(unrelated) == []
+
+    # 3. Auto Add Effects & Semantic Auto Add Icons work independently and respect clear_auto_effects
+    project = Project(sourceDurationMs=22_000)
+    project.cues = [
+        Cue(id="c1", startMs=500, endMs=3000, text="Welcome to our luxury special video!"),
+        Cue(id="c2", startMs=4500, endMs=7500, text="මාර සුපිරි බයික් එකක් දින්නා!"),
+        Cue(id="c3", startMs=9500, endMs=12500, text="Watch out for the fire and parachute"),
+        Cue(id="c4", startMs=14500, endMs=18000, text="Like and subscribe for more!"),
+    ]
+
+    added_fx = auto_add_effects(project, intensity="hype")
+    assert len(added_fx) >= 3
+    assert all(fx.kind in ("zoom", "pop", "shake", "flash", "drift", "vignette") for fx in added_fx)
+
+    added_icons = auto_add_icons(project)
+    assert len(added_icons) >= 3
+    assert all(fx.kind == "icon" for fx in added_icons)
+
+    # Clear only auto icons -> auto effects remain intact
+    removed_ic = clear_auto_effects(project, mode="icon")
+    assert removed_ic == len(added_icons)
+    assert len(project.effects) == len(added_fx)
+
+    # Clear only auto effects
+    removed_fx = clear_auto_effects(project, mode="fx")
+    assert removed_fx == len(added_fx)
+    assert len(project.effects) == 0
+
+    # 3. Pro effect math (shake, drift, flash, vignette) + FFmpeg expressions
+    from cuclip.project.models import EffectItem
+
+    fx_list = [
+        EffectItem(id="f1", kind="shake", startMs=1000, endMs=1600, settings={"strength": 1.15}),
+        EffectItem(id="f2", kind="drift", startMs=2000, endMs=4000, settings={"strength": 1.16}),
+        EffectItem(id="f3", kind="flash", startMs=5000, endMs=5400, settings={"strength": 1.45}),
+        EffectItem(id="f4", kind="vignette", startMs=6000, endMs=8000, settings={"strength": 1.40}),
+    ]
+    sh = compute_zoom_pop_at(fx_list, 1200)
+    assert sh.scale > 1.05
+    dr = compute_zoom_pop_at(fx_list, 3000)
+    assert dr.scale > 1.05
+    fl = compute_visual_fx_at(fx_list, 5050)
+    assert fl.flash_alpha > 0.2
+    vg = compute_visual_fx_at(fx_list, 7000)
+    assert vg.vignette_alpha > 0.2
+
+    z_expr, fx_expr, fy_expr = _build_zoom_pop_expr(fx_list)
+    assert "sin(2*PI*16*t)" in fx_expr and "cos(2*PI*19*t)" in fy_expr and z_expr
+    flash_expr = _build_flash_brightness_expr(fx_list)
+    assert "between(t,5.000,5.400)" in flash_expr

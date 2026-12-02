@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import math
 from pathlib import Path
-from typing import Dict
+from typing import Dict, Optional
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 # Exact approved palette tokens from CuClip Build Guide
 LOGO_COPPER = "#C5672B"
@@ -206,105 +206,133 @@ def ensure_brand_assets(brand_dir: Path, project_root: Path | None = None) -> Di
     return result
 
 
-def _draw_badge_base(size: int, bg_hex: str, ring_hex: str = "#FFFFFF") -> tuple[Image.Image, ImageDraw.ImageDraw]:
-    s = size * 4
+# 32 studio-grade 3D Fluent glass sticker icons:
+# icon_id: (Display Label, Category, Emoji, Bg Tint Hex, Accent Border Hex)
+OVERLAY_ICON_SPECS: Dict[str, tuple[str, str, str, str, str]] = {
+    # Events & Lifestyle
+    "invitation": ("Invite", "Events", "💌", "#2C1B28", "#F472B6"),
+    "wedding": ("Wedding", "Events", "💍", "#1F2636", "#93C5FD"),
+    "party": ("Celebrate", "Events", "🎉", "#2B2118", "#FBBF24"),
+    "calendar": ("Date", "Events", "📅", "#1B2536", "#60A5FA"),
+    "map": ("Map", "Events", "🗺️", "#172924", "#34D399"),
+    "luxury": ("Luxury", "Events", "💎", "#172736", "#38BDF8"),
+    "gift": ("Gift", "Events", "🎁", "#2E1920", "#FB7185"),
+    "camera": ("Photo", "Events", "📷", "#20242E", "#A5B4FC"),
+    # Digital & Social
+    "message": ("Message", "Social", "💬", "#182838", "#38BDF8"),
+    "phone": ("Phone", "Social", "📱", "#1D2432", "#818CF8"),
+    "bell": ("Follow", "Social", "🔔", "#2C2314", "#FBBF24"),
+    "subscribe": ("Video", "Social", "🎬", "#2D171A", "#F87171"),
+    "thumbsup": ("Like", "Social", "👍", "#16263A", "#38BDF8"),
+    "share": ("Share", "Social", "📢", "#2B1E17", "#FB923C"),
+    "check": ("Done", "Social", "✅", "#152B22", "#4ADE80"),
+    "idea": ("Tip", "Social", "💡", "#2B2614", "#FDE047"),
+    # Reactions
+    "fire": ("Fire", "Reactions", "🔥", "#2E1914", "#FB923C"),
+    "heart": ("Love", "Reactions", "❤️", "#2F1620", "#FB7185"),
+    "laugh": ("Laugh", "Reactions", "😂", "#2C2414", "#FACC15"),
+    "clap": ("Clap", "Reactions", "👏", "#2A2116", "#F59E0B"),
+    "sparkle": ("Sparkle", "Reactions", "✨", "#231B36", "#C084FC"),
+    "star": ("Star", "Reactions", "🌟", "#262214", "#FDE047"),
+    "alert": ("Alert", "Reactions", "⚠️", "#331A1A", "#F87171"),
+    # Gaming, Action & Business
+    "trophy": ("Trophy", "Action", "🏆", "#292314", "#FACC15"),
+    "crown": ("Crown", "Action", "👑", "#2A2212", "#FBBF24"),
+    "bolt": ("Power", "Action", "⚡", "#1B2436", "#FDE047"),
+    "target": ("Target", "Action", "🎯", "#2E181D", "#FB7185"),
+    "rocket": ("Rocket", "Action", "🚀", "#172136", "#60A5FA"),
+    "car": ("Car", "Action", "🚗", "#1E2530", "#FB923C"),
+    "bike": ("Bike", "Action", "🏍️", "#172727", WAVEFORM_TEAL),
+    "parachute": ("Parachute", "Action", "🪂", "#1D2938", LOGO_COPPER),
+    "money": ("Money", "Action", "💰", "#142B21", "#34D399"),
+}
+
+OVERLAY_ICON_META: Dict[str, tuple[str, str]] = {
+    k: (label, cat) for k, (label, cat, _em, _bg, _ring) in OVERLAY_ICON_SPECS.items()
+}
+
+_ICON_PACK_VERSION = "v2_fluent_glass"
+
+
+def _find_emoji_font(px: int) -> Optional[ImageFont.FreeTypeFont]:
+    """Locate Windows Segoe UI Emoji (full-color COLR/CPAL) font for crisp 3D sticker icons."""
+    candidates = [
+        Path("C:/Windows/Fonts/seguiemj.ttf"),
+        Path("/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf"),
+    ]
+    for p in candidates:
+        if p.exists():
+            try:
+                return ImageFont.truetype(str(p), px)
+            except Exception:
+                continue
+    return None
+
+
+def _draw_glass_sticker(size: int, emoji: str, bg_hex: str, ring_hex: str) -> Image.Image:
+    """Render a frosted dark-glass squircle sticker with a crisp 3D color emoji centered inside."""
+    # Render glass container at 2x for buttery anti-aliased rounded corners, then composite emoji
+    scale = 2
+    s = size * scale
     img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
-    pad = int(s * 0.06)
-    draw.ellipse([pad, pad, s - pad, s - pad], fill=_hex_to_rgba(bg_hex, 235), outline=_hex_to_rgba(ring_hex, 255), width=int(s * 0.04))
-    return img, draw
+
+    pad = int(s * 0.08)
+    radius = int(s * 0.24)
+    # Soft drop shadow
+    draw.rounded_rectangle(
+        [pad, pad + int(s * 0.03), s - pad, s - pad + int(s * 0.03)],
+        radius=radius,
+        fill=(0, 0, 0, 110),
+    )
+    # Frosted dark-tinted glass base
+    draw.rounded_rectangle(
+        [pad, pad, s - pad, s - pad],
+        radius=radius,
+        fill=_hex_to_rgba(bg_hex, 224),
+        outline=_hex_to_rgba(ring_hex, 235),
+        width=max(2, int(s * 0.024)),
+    )
+    # Subtle top glass specular highlight bar
+    draw.rounded_rectangle(
+        [pad + int(s * 0.05), pad + int(s * 0.03), s - pad - int(s * 0.05), int(s * 0.44)],
+        radius=int(radius * 0.7),
+        fill=(255, 255, 255, 22),
+    )
+
+    out = img.resize((size, size), Image.Resampling.LANCZOS)
+    emoji_font = _find_emoji_font(int(size * 0.56))
+    if emoji_font is not None:
+        od = ImageDraw.Draw(out)
+        try:
+            od.text((size // 2, int(size * 0.52)), emoji, font=emoji_font, anchor="mm", embedded_color=True)
+        except Exception:
+            od.text((size // 2, int(size * 0.52)), emoji, font=emoji_font, anchor="mm", fill=(255, 255, 255, 255))
+    else:
+        # Clean geometric fallback if running on a system without color emoji fonts
+        od = ImageDraw.Draw(out)
+        r = int(size * 0.22)
+        cx = cy = size // 2
+        od.ellipse([cx - r, cy - r, cx + r, cy + r], fill=_hex_to_rgba(ring_hex, 240))
+    return out
 
 
 def ensure_overlay_icons(icons_dir: Path) -> Dict[str, Path]:
-    """Create crisp transparent PNG overlay icons for keyword-to-icon suggestions."""
+    """Create 32 crisp 3D Fluent glass sticker PNGs for effects & semantic keyword matching."""
     icons_dir.mkdir(parents=True, exist_ok=True)
-    specs = {
-        "parachute": icons_dir / "parachute.png",
-        "fire": icons_dir / "fire.png",
-        "trophy": icons_dir / "trophy.png",
-        "alert": icons_dir / "alert.png",
-        "star": icons_dir / "star.png",
-        "bike": icons_dir / "bike.png",
-    }
+    marker = icons_dir / ".pack_version"
+    needs_rebuild = (not marker.exists()) or (marker.read_text(encoding="utf-8").strip() != _ICON_PACK_VERSION)
 
+    specs = {name: icons_dir / f"{name}.png" for name in OVERLAY_ICON_SPECS}
     size = 192
-    s = size * 4
 
-    # Parachute icon
-    if not specs["parachute"].exists():
-        img, draw = _draw_badge_base(size, "#1E2A38", LOGO_COPPER)
-        # Canopy arc
-        draw.pieslice([s * 0.18, s * 0.18, s * 0.82, s * 0.72], 180, 360, fill=_hex_to_rgba(UI_ACCENT))
-        draw.pieslice([s * 0.30, s * 0.18, s * 0.70, s * 0.72], 180, 360, fill=_hex_to_rgba("#FAFAF8"))
-        # Shroud lines
-        line_w = int(s * 0.022)
-        for x_top in (0.24, 0.39, 0.61, 0.76):
-            draw.line([s * x_top, s * 0.45, s * 0.50, s * 0.72], fill=_hex_to_rgba("#FAFAF8"), width=line_w)
-        # Harness/pack
-        draw.rounded_rectangle([s * 0.43, s * 0.70, s * 0.57, s * 0.83], radius=int(s * 0.03), fill=_hex_to_rgba(WAVEFORM_TEAL))
-        img.resize((size, size), Image.Resampling.LANCZOS).save(specs["parachute"])
+    for name, (_label, _cat, emoji, bg_hex, ring_hex) in OVERLAY_ICON_SPECS.items():
+        path = specs[name]
+        if needs_rebuild or not path.exists():
+            sticker = _draw_glass_sticker(size, emoji, bg_hex, ring_hex)
+            sticker.save(path)
 
-    # Fire icon
-    if not specs["fire"].exists():
-        img, draw = _draw_badge_base(size, "#2B1915", "#FF8C42")
-        outer = [
-            (s * 0.50, s * 0.16),
-            (s * 0.68, s * 0.38),
-            (s * 0.72, s * 0.62),
-            (s * 0.58, s * 0.82),
-            (s * 0.42, s * 0.82),
-            (s * 0.28, s * 0.62),
-            (s * 0.34, s * 0.40),
-        ]
-        inner = [
-            (s * 0.50, s * 0.38),
-            (s * 0.60, s * 0.56),
-            (s * 0.55, s * 0.76),
-            (s * 0.45, s * 0.76),
-            (s * 0.40, s * 0.56),
-        ]
-        draw.polygon(outer, fill=_hex_to_rgba("#F25C19"))
-        draw.polygon(inner, fill=_hex_to_rgba("#FFD166"))
-        img.resize((size, size), Image.Resampling.LANCZOS).save(specs["fire"])
-
-    # Trophy icon
-    if not specs["trophy"].exists():
-        img, draw = _draw_badge_base(size, "#24221A", "#F4C430")
-        gold = _hex_to_rgba("#F4C430")
-        draw.rounded_rectangle([s * 0.30, s * 0.24, s * 0.70, s * 0.56], radius=int(s * 0.08), fill=gold)
-        draw.rectangle([s * 0.45, s * 0.54, s * 0.55, s * 0.70], fill=gold)
-        draw.rounded_rectangle([s * 0.34, s * 0.69, s * 0.66, s * 0.79], radius=int(s * 0.03), fill=gold)
-        img.resize((size, size), Image.Resampling.LANCZOS).save(specs["trophy"])
-
-    # Alert icon
-    if not specs["alert"].exists():
-        img, draw = _draw_badge_base(size, "#331A1A", "#FF595E")
-        tri = [(s * 0.50, s * 0.20), (s * 0.78, s * 0.74), (s * 0.22, s * 0.74)]
-        draw.polygon(tri, fill=_hex_to_rgba("#FFCA3A"))
-        draw.rounded_rectangle([s * 0.465, s * 0.38, s * 0.535, s * 0.58], radius=int(s * 0.02), fill=_hex_to_rgba("#17191C"))
-        draw.ellipse([s * 0.46, s * 0.62, s * 0.54, s * 0.70], fill=_hex_to_rgba("#17191C"))
-        img.resize((size, size), Image.Resampling.LANCZOS).save(specs["alert"])
-
-    # Star icon
-    if not specs["star"].exists():
-        img, draw = _draw_badge_base(size, "#1E222E", "#FFD166")
-        cx = cy = s * 0.5
-        pts = []
-        for i in range(10):
-            ang = math.radians(-90 + i * 36)
-            r = s * (0.31 if i % 2 == 0 else 0.14)
-            pts.append((cx + r * math.cos(ang), cy + r * math.sin(ang)))
-        draw.polygon(pts, fill=_hex_to_rgba("#FFD166"))
-        img.resize((size, size), Image.Resampling.LANCZOS).save(specs["star"])
-
-    # Bike / stunt icon
-    if not specs["bike"].exists():
-        img, draw = _draw_badge_base(size, "#192626", WAVEFORM_TEAL)
-        lw = int(s * 0.035)
-        draw.ellipse([s * 0.20, s * 0.52, s * 0.42, s * 0.74], outline=_hex_to_rgba("#FAFAF8"), width=lw)
-        draw.ellipse([s * 0.58, s * 0.52, s * 0.80, s * 0.74], outline=_hex_to_rgba("#FAFAF8"), width=lw)
-        draw.line([s * 0.31, s * 0.63, s * 0.47, s * 0.42, s * 0.65, s * 0.42, s * 0.69, s * 0.63], fill=_hex_to_rgba(UI_ACCENT), width=lw)
-        draw.line([s * 0.47, s * 0.42, s * 0.54, s * 0.63, s * 0.31, s * 0.63], fill=_hex_to_rgba(UI_ACCENT), width=int(lw * 0.8))
-        img.resize((size, size), Image.Resampling.LANCZOS).save(specs["bike"])
+    if needs_rebuild:
+        marker.write_text(_ICON_PACK_VERSION, encoding="utf-8")
 
     return specs

@@ -279,7 +279,8 @@ class MainWindow(QMainWindow):
         self.effects_panel = EffectsPanel(self.user_store, self)
         self.effects_panel.project_modified.connect(self._on_project_modified)
         self.effects_panel.seek_requested.connect(self.preview.seek_ms)
-        self.right_stack.addWidget(_wrap_scroll(self.effects_panel))
+        self.effects_panel.status_message.connect(lambda msg: self.toast.show_message(msg))
+        self.right_stack.addWidget(self.effects_panel)
 
         rc_lay.addWidget(self.right_stack)
         h_split.addWidget(right_card)
@@ -407,6 +408,7 @@ class MainWindow(QMainWindow):
         self.timeline.apply_theme_icons(is_dark)
         self.transcript_panel.apply_theme_icons(is_dark)
         self.voiceover_panel.apply_theme_icons(is_dark)
+        self.effects_panel.apply_theme_icons(is_dark)
 
     def _apply_current_theme(self) -> None:
         app = QApplication.instance()
